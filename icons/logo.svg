@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <!-- 温润深棕底色（高对比度，令白光与光谱极度清晰通透） -->
+    <!-- 温润中深棕底色（较上一版提亮约 10%，保留高对比度同时更显温润棕感） -->
     <radialGradient id="brownBg" cx="48%" cy="48%" r="65%">
-      <stop offset="0%" stop-color="#452F21" />
-      <stop offset="100%" stop-color="#2E1E14" />
+      <stop offset="0%" stop-color="#5D4230" />
+      <stop offset="100%" stop-color="#463022" />
     </radialGradient>
 
-    <!-- 棱镜内部深玻璃底色 -->
+    <!-- 棱镜内部深棕玻璃底色 -->
     <linearGradient id="prismDarkGlass" x1="48" y1="16" x2="48" y2="76" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38251A" />
-      <stop offset="55%" stop-color="#22160F" />
-      <stop offset="100%" stop-color="#2E1E14" />
+      <stop offset="0%" stop-color="#503828" />
+      <stop offset="55%" stop-color="#38261B" />
+      <stop offset="100%" stop-color="#452F21" />
     </linearGradient>
 
     <!-- 棱镜内缘晶莹柔光滤镜（还原经典发光玻璃棱边） -->
