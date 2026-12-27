@@ -139,7 +139,7 @@ function drawShareCard(article, settings) {
   // 专栏头
   ctx.fillStyle = '#7d5233';
   ctx.font = '600 24px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText(settings.siteName || '三棱镜台', 82, 118);
+  ctx.fillText(settings.siteName || '三棱镜', 82, 118);
 
   ctx.fillStyle = '#927c68';
   ctx.font = '400 20px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -477,7 +477,7 @@ async function boot() {
   document.getElementById('headerSiteName').textContent = settings.siteName;
   const avatarEl = document.getElementById('headerAvatar');
   const avatarSrc = settings.avatarUrl || '/icons/logo.svg';
-  avatarEl.innerHTML = `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(settings.siteName || '三棱镜台')}" />`;
+  avatarEl.innerHTML = `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(settings.siteName || '三棱镜')}" />`;
 
   renderArticle();
 

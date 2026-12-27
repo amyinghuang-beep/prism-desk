@@ -191,7 +191,7 @@ export function generateCoverDataUrl(title, subtitle, presetIndex = 0, variant =
   // 专栏小标
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
   ctx.font = `500 ${isThumb ? 18 : 22}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
-  ctx.fillText(subtitle || '三棱镜台', padX, isThumb ? 82 : 120);
+  ctx.fillText(subtitle || '三棱镜', padX, isThumb ? 82 : 120);
 
   // 主标题自动换行
   const cleanTitle = (title || '未命名文章').trim();

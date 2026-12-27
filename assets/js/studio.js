@@ -1093,7 +1093,7 @@ function bindEvents() {
       .filter(Boolean);
     try {
       siteSettings = await saveSettings({
-        siteName: $('setSiteName').value.trim() || '三棱镜台',
+        siteName: $('setSiteName').value.trim() || '三棱镜',
         authorName: $('setAuthorName').value.trim() || 'ANYING',
         bio: $('setBio').value.trim(),
         avatarText: $('setAvatarText').value.trim().slice(0, 1) || '△',

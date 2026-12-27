@@ -2,7 +2,7 @@
   "name": "prism-desk",
   "version": "1.0.0",
   "private": true,
-  "description": "三棱镜台（prism-desk）— 认知公式化，决策诗歌化，执行格式化",
+  "description": "三棱镜（prism-desk）— 认知公式化，决策诗歌化，执行格式化",
   "type": "module",
   "engines": {
     "node": ">=20"

@@ -20,14 +20,14 @@ STORE_FILE = DATA_DIR / "store.json"
 PORT = int(os.environ.get("PORT", "4321"))
 
 DEFAULT_SETTINGS = {
-    "siteName": "三棱镜台",
+    "siteName": "三棱镜",
     "authorName": "ANYING",
     "bio": "认知公式化，决策诗歌化，执行格式化。",
     "avatarText": "△",
     "avatarColor": "#7d5233",
     "avatarUrl": "",
     "defaultTheme": "warm-paper",
-    "footerNote": "三棱镜台 · 认知公式化 · 决策诗歌化 · 执行格式化",
+    "footerNote": "三棱镜 · 认知公式化 · 决策诗歌化 · 执行格式化",
     "collections": ["认知公式化", "决策诗歌化", "执行格式化"],
 }
 
@@ -47,7 +47,7 @@ def initial_store():
             {
                 "id": "anying-manifesto",
                 "title": "认知公式化，决策诗歌化，执行格式化",
-                "summary": "把混沌的世界压缩成可计算的公式，把关键的选择写进克制的诗行，再把日常的行动落入稳定的格式。这是三棱镜台的写作坐标系。",
+                "summary": "把混沌的世界压缩成可计算的公式，把关键的选择写进克制的诗行，再把日常的行动落入稳定的格式。这是三棱镜的写作坐标系。",
                 "author": "ANYING",
                 "collection": "认知公式化",
                 "tags": ["认知公式化", "决策诗歌化", "执行格式化"],
@@ -66,7 +66,7 @@ def initial_store():
                 "publishedAt": t2,
                 "contentHtml": (
                     "<p>大多数人的内耗，源于三件事混在了一起：用情绪去理解世界，用焦虑去做选择，用临时起意去执行。</p>"
-                    "<p><strong>三棱镜台</strong> 像一座思想三棱镜，试图把这三层彻底分光拆开，让每一层都回到它最锋利的形态。</p>"
+                    "<p><strong>三棱镜</strong> 像一座思想三棱镜，试图把这三层彻底分光拆开，让每一层都回到它最锋利的形态。</p>"
                     "<h2>一、认知公式化</h2>"
                     "<p>复杂现象之所以让人疲惫，是因为我们总在逐个记忆特例。当你把经验提炼为变量之间的关系，世界便从「叙事」变成「结构」。</p>"
                     '<div class="wx-formula-card"><div class="wx-formula-label">认知公式 · FORMULA</div>'
@@ -133,7 +133,7 @@ def initial_store():
                 "contentHtml": (
                     "<p>执行失败，很少是因为不知道怎么做，而是每一次开始都要重新决定「从哪里下手」。</p>"
                     '<div class="wx-protocol-card"><div class="wx-protocol-title">每日写作启动格式 · SOP</div>'
-                    "<ol><li>打开三棱镜台创作后台，新建一篇草稿并先定好所属合集；</li>"
+                    "<ol><li>打开三棱镜创作后台，新建一篇草稿并先定好所属合集；</li>"
                     "<li>只写三行：一个核心公式、一句关键判断、三条可执行动作；</li>"
                     "<li>围绕这三行展开 800 字，完成后点击一键排版与发布。</li></ol></div>"
                     "<p>当格式足够清晰，行动就会变得像呼吸一样自然。</p>"

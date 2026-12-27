@@ -9,7 +9,7 @@ let searchQuery = '';
 
 function renderAvatar(el, settings) {
   const src = settings.avatarUrl || '/icons/logo.svg';
-  el.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(settings.siteName || '三棱镜台')}" />`;
+  el.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(settings.siteName || '三棱镜')}" />`;
 }
 
 function renderProfile() {

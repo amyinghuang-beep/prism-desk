@@ -1,4 +1,4 @@
-# 三棱镜台（GitHub / Vercel 仓库名：`prism-desk`）
+# 三棱镜（GitHub / Vercel 仓库名：`prism-desk`）
 
 > 认知公式化，决策诗歌化，执行格式化。
 
