@@ -1042,6 +1042,13 @@ function bindEvents() {
   });
 
   // 封面管理
+  $('usePrismCoverBtn').addEventListener('click', () => {
+    if (!currentArticle) return;
+    currentArticle.coverUrl = '/icons/prism-cover.png';
+    updateCoverPreview();
+    markDirty();
+    showToast('已设为三棱镜专属封面', 'success', 1600);
+  });
   $('genCoverBtn').addEventListener('click', () => {
     if (!currentArticle) return;
     currentArticle.coverUrl = '';
