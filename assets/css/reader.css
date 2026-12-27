@@ -40,8 +40,8 @@
   font-size: 15px;
   font-weight: 700;
   color: #fdfaf4;
-  background: #e3d2b6;
-  border: 1px solid rgba(125, 82, 51, 0.14);
+  background: #ffffff;
+  border: 1px solid rgba(62, 47, 35, 0.14);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -119,11 +119,11 @@
   font-size: 28px;
   font-weight: 700;
   color: #fdfaf4;
-  background: #e3d2b6;
-  border: 1px solid rgba(125, 82, 51, 0.16);
+  background: #ffffff;
+  border: 1px solid rgba(62, 47, 35, 0.15);
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(125, 82, 51, 0.16);
+  box-shadow: 0 4px 14px rgba(62, 47, 35, 0.1);
 }
 
 .profile-avatar img {

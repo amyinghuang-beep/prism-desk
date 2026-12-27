@@ -1,127 +1,67 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <!-- 延续四面体神庙 #E3D2B6 暖沙米底色，加极柔和光感 -->
-    <linearGradient id="bgSand" x1="12" y1="8" x2="88" y2="94" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#EADBC2" />
-      <stop offset="52%" stop-color="#E3D2B6" />
-      <stop offset="100%" stop-color="#D9C4A3" />
+    <!-- 清透干净的象牙瓷白底色（告别浑浊沙色） -->
+    <linearGradient id="cleanBg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F7F3EC" />
     </linearGradient>
 
-    <!-- 左侧入射白光 -->
-    <linearGradient id="inBeam" x1="0" y1="62" x2="36" y2="50" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
-      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.78" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="1" />
+    <!-- 极其平滑的连续多色折射光谱（无条纹分割，纯粹平滑渐变） -->
+    <linearGradient id="smoothSpectrum" x1="68" y1="22" x2="78" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F25C54" />
+      <stop offset="18%" stop-color="#F79D42" />
+      <stop offset="36%" stop-color="#F5D042" />
+      <stop offset="54%" stop-color="#38C18B" />
+      <stop offset="72%" stop-color="#3498E8" />
+      <stop offset="88%" stop-color="#7566E5" />
+      <stop offset="100%" stop-color="#C666D8" />
     </linearGradient>
 
-    <!-- 棱镜内部柔和分光过渡 -->
-    <linearGradient id="innerDispersion" x1="30" y1="53" x2="64" y2="54" gradientUnits="userSpaceOnUse">
+    <!-- 光束从棱镜向右平滑淡出，清透如真实光线 -->
+    <linearGradient id="fanFade" x1="51" y1="54" x2="99" y2="54" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
-      <stop offset="55%" stop-color="#FFF9EE" stop-opacity="0.88" />
-      <stop offset="100%" stop-color="#F8E2C8" stop-opacity="0.72" />
+      <stop offset="58%" stop-color="#FFFFFF" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.18" />
     </linearGradient>
-
-    <!-- 连续多色光谱底扇（表现折射出无数颜色） -->
-    <linearGradient id="spectrumContinuous" x1="56" y1="30" x2="88" y2="80" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E85D4A" />
-      <stop offset="16%" stop-color="#F2994A" />
-      <stop offset="32%" stop-color="#F2C94C" />
-      <stop offset="48%" stop-color="#4EB889" />
-      <stop offset="65%" stop-color="#3E9AD8" />
-      <stop offset="82%" stop-color="#6B68CC" />
-      <stop offset="100%" stop-color="#B96AC9" />
-    </linearGradient>
-
-    <!-- 光谱向外羽化遮罩（自然融进米沙底色） -->
-    <linearGradient id="beamFade" x1="54" y1="52" x2="99" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
-      <stop offset="68%" stop-color="#FFFFFF" stop-opacity="0.82" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.16" />
-    </linearGradient>
-    <mask id="fanFadeMask">
-      <rect x="0" y="0" width="100" height="100" fill="url(#beamFade)" />
+    <mask id="spectrumMask">
+      <rect x="0" y="0" width="100" height="100" fill="url(#fanFade)" />
     </mask>
 
-    <!-- 细束色散光线渐变 -->
-    <linearGradient id="ray1" x1="55" y1="45" x2="100" y2="30" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E65A48" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#E65A48" stop-opacity="0.12" />
-    </linearGradient>
-    <linearGradient id="ray2" x1="56" y1="48" x2="100" y2="39" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F29B44" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#F29B44" stop-opacity="0.12" />
-    </linearGradient>
-    <linearGradient id="ray3" x1="57" y1="51" x2="100" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F0CA4A" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#F0CA4A" stop-opacity="0.12" />
-    </linearGradient>
-    <linearGradient id="ray4" x1="58" y1="54" x2="100" y2="57" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4BB886" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#4BB886" stop-opacity="0.12" />
-    </linearGradient>
-    <linearGradient id="ray5" x1="59" y1="57" x2="100" y2="66" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3C9BD9" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#3C9BD9" stop-opacity="0.12" />
-    </linearGradient>
-    <linearGradient id="ray6" x1="60" y1="60" x2="100" y2="75" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6B67CE" stop-opacity="0.92" />
-      <stop offset="100%" stop-color="#6B67CE" stop-opacity="0.12" />
-    </linearGradient>
-    <linearGradient id="ray7" x1="61" y1="63" x2="100" y2="85" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#B868C8" stop-opacity="0.9" />
-      <stop offset="100%" stop-color="#B868C8" stop-opacity="0.1" />
+    <!-- 三棱镜内部极清透的光路过渡 -->
+    <linearGradient id="innerLight" x1="27" y1="54" x2="62" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8C735B" stop-opacity="0.14" />
+      <stop offset="55%" stop-color="#F5D042" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#3498E8" stop-opacity="0.22" />
     </linearGradient>
 
-    <!-- 三棱镜主面高光 -->
-    <linearGradient id="prismFaceMain" x1="25" y1="22" x2="62" y2="78" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="72%" stop-color="#FCF9F3" />
-      <stop offset="100%" stop-color="#F5EFE3" />
-    </linearGradient>
-    <linearGradient id="prismFaceSide" x1="46" y1="24" x2="72" y2="74" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#FAF4E8" stop-opacity="0.86" />
+    <!-- 左侧清晰入射光束 -->
+    <linearGradient id="incidentRay" x1="2" y1="62" x2="31" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5E4633" stop-opacity="0.12" />
+      <stop offset="55%" stop-color="#5E4633" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#3E2F23" stop-opacity="0.92" />
     </linearGradient>
   </defs>
 
-  <!-- 1. 暖沙米底色 -->
-  <rect width="100" height="100" fill="url(#bgSand)" />
+  <!-- 1. 清透干净背景 -->
+  <rect width="100" height="100" fill="url(#cleanBg)" />
 
-  <!-- 2. 右侧折射出的连续无限光谱光扇 + 7 道精致色散光束 -->
-  <g mask="url(#fanFadeMask)">
-    <!-- 连续光谱基底，体现“无数颜色”的无断层过渡 -->
-    <polygon points="53,44 100,25 100,88 61,65" fill="url(#spectrumContinuous)" opacity="0.48" />
-    <!-- 精细分层色散射线 -->
-    <polygon points="53.5,45 100,27 100,35 55,47.6" fill="url(#ray1)" />
-    <polygon points="55,47.4 100,35 100,43.5 56.5,50.4" fill="url(#ray2)" />
-    <polygon points="56.4,50.1 100,43.5 100,52 57.8,53.2" fill="url(#ray3)" />
-    <polygon points="57.7,52.9 100,52 100,61 59.1,56.1" fill="url(#ray4)" />
-    <polygon points="59,55.8 100,61 100,70 60.4,59.1" fill="url(#ray5)" />
-    <polygon points="60.3,58.8 100,70 100,79 61.6,62.1" fill="url(#ray6)" />
-    <polygon points="61.5,61.8 100,79 100,88 62.6,64.8" fill="url(#ray7)" />
+  <!-- 2. 右侧单一整片平滑渐变光谱光扇 -->
+  <g mask="url(#spectrumMask)">
+    <polygon points="55,44 100,24 100,86 62,64" fill="url(#smoothSpectrum)" />
   </g>
 
-  <!-- 3. 左侧入射纯白光束 -->
-  <polygon points="0,63.5 34.5,51.5 36.2,55.8 0,68.8" fill="url(#inBeam)" />
-  <!-- 柔和白光光晕 -->
-  <polygon points="0,61.5 34.5,49.8 36.8,57.4 0,71" fill="#FFFFFF" opacity="0.22" />
+  <!-- 3. 左侧清晰笔直入射光线 -->
+  <line x1="4" y1="62.5" x2="31" y2="53.5" stroke="url(#incidentRay)" stroke-width="3.2" stroke-linecap="round" />
 
-  <!-- 4. 中央三棱镜本体（呼应四面体神庙的圆润纯白+暖白双棱面几何） -->
-  <!-- 棱镜左主面 -->
-  <path
-    d="M 45.6 22.8 L 58.6 74.2 A 3.4 3.4 0 0 1 55.2 78.4 L 22.4 76.6 A 3.4 3.4 0 0 1 19.6 71.7 L 39.4 22.7 A 3.4 3.4 0 0 1 45.6 22.8 Z"
-    fill="url(#prismFaceMain)"
-  />
-  <!-- 棱镜右折射面（留出细微空气缝隙，延续四面体神庙招牌美学） -->
-  <path
-    d="M 50.8 24.4 L 72.4 69.2 A 3.2 3.2 0 0 1 69.7 73.8 L 62.8 74.8 A 2.8 2.8 0 0 1 59.7 72.7 L 48.2 26.8 A 2.4 2.4 0 0 1 50.8 24.4 Z"
-    fill="url(#prismFaceSide)"
+  <!-- 4. 纯平面等边三棱镜（清晰锐利、纯净白色镜体 + 沉稳棕墨勾边） -->
+  <polygon
+    points="44,20 18,74 70,74"
+    fill="#FFFFFF"
+    stroke="#3E2F23"
+    stroke-width="3.8"
+    stroke-linejoin="round"
   />
 
-  <!-- 5. 棱镜内部折射光带（连接入射白光与右侧光谱的光学灵魂） -->
-  <polygon points="32.6,52.2 58.6,47.2 63.4,63.8 34.8,56.2" fill="url(#innerDispersion)" opacity="0.72" />
-  <polygon points="48.8,49 60.4,46.8 64.2,63.4 53.6,60.4" fill="url(#spectrumContinuous)" opacity="0.28" />
-
-  <!-- 6. 棱脊纯白高光晶线 -->
-  <line x1="43.5" y1="24.2" x2="57.2" y2="75.8" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.88" />
+  <!-- 5. 棱镜内部极简折射光路（连接入射点与出射光谱） -->
+  <polygon points="31.5,52 55.6,44.4 63.4,62.4 30.8,55.2" fill="url(#innerLight)" />
 </svg>
