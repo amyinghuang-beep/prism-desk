@@ -1075,7 +1075,7 @@ function bindEvents() {
   $('uploadAvatarBtn').addEventListener('click', () => $('avatarImageInput').click());
   $('clearAvatarBtn').addEventListener('click', () => {
     tempAvatarUrl = '';
-    showToast('已切换回文字头像', 'info', 1400);
+    showToast('已恢复默认三棱镜 Logo，点击保存生效', 'info', 1600);
   });
   $('avatarImageInput').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];

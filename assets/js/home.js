@@ -8,12 +8,8 @@ let activeCollection = '全部';
 let searchQuery = '';
 
 function renderAvatar(el, settings) {
-  if (settings.avatarUrl) {
-    el.innerHTML = `<img src="${escapeHtml(settings.avatarUrl)}" alt="${escapeHtml(settings.siteName)}" />`;
-  } else {
-    el.style.background = settings.avatarColor || '#7d5233';
-    el.textContent = (settings.avatarText || settings.siteName || '△').slice(0, 1);
-  }
+  const src = settings.avatarUrl || '/icons/logo.svg';
+  el.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(settings.siteName || '三棱镜台')}" />`;
 }
 
 function renderProfile() {

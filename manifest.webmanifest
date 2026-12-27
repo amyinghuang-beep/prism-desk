@@ -1,0 +1,17 @@
+{
+  "name": "三棱镜台",
+  "short_name": "三棱镜台",
+  "description": "认知公式化，决策诗歌化，执行格式化。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F0E6",
+  "theme_color": "#E3D2B6",
+  "icons": [
+    {
+      "src": "/icons/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

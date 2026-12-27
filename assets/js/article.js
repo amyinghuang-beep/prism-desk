@@ -476,12 +476,8 @@ async function boot() {
 
   document.getElementById('headerSiteName').textContent = settings.siteName;
   const avatarEl = document.getElementById('headerAvatar');
-  if (settings.avatarUrl) {
-    avatarEl.innerHTML = `<img src="${escapeHtml(settings.avatarUrl)}" alt="${escapeHtml(settings.siteName)}" />`;
-  } else {
-    avatarEl.style.background = settings.avatarColor || '#7d5233';
-    avatarEl.textContent = (settings.avatarText || settings.siteName || '△').slice(0, 1);
-  }
+  const avatarSrc = settings.avatarUrl || '/icons/logo.svg';
+  avatarEl.innerHTML = `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(settings.siteName || '三棱镜台')}" />`;
 
   renderArticle();
 

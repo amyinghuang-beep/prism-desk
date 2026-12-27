@@ -40,7 +40,8 @@
   font-size: 15px;
   font-weight: 700;
   color: #fdfaf4;
-  background: var(--brand);
+  background: #e3d2b6;
+  border: 1px solid rgba(125, 82, 51, 0.14);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -109,8 +110,8 @@
 }
 
 .profile-avatar {
-  width: 68px;
-  height: 68px;
+  width: 72px;
+  height: 72px;
   border-radius: 18px;
   display: flex;
   align-items: center;
@@ -118,10 +119,11 @@
   font-size: 28px;
   font-weight: 700;
   color: #fdfaf4;
-  background: var(--brand);
+  background: #e3d2b6;
+  border: 1px solid rgba(125, 82, 51, 0.16);
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(125, 82, 51, 0.22);
+  box-shadow: 0 6px 18px rgba(125, 82, 51, 0.16);
 }
 
 .profile-avatar img {

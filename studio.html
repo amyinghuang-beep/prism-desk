@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>创作后台 · 三棱镜台</title>
+  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/assets/css/tokens.css" />
   <link rel="stylesheet" href="/assets/css/article-themes.css" />
   <link rel="stylesheet" href="/assets/css/studio.css" />
@@ -19,7 +21,10 @@
           <line x1="3" y1="18" x2="21" y2="18"></line>
         </svg>
       </button>
-      <a href="/" class="btn btn-ghost btn-sm" title="返回专栏首页">← 专栏首页</a>
+      <a href="/" class="btn btn-ghost btn-sm" title="返回专栏首页" style="gap:7px;">
+        <img src="/icons/logo.svg" alt="三棱镜台" style="width:20px;height:20px;border-radius:5px;" />
+        <span>三棱镜台</span>
+      </a>
       <span class="save-status" id="saveStatus">
         <span class="save-dot" id="saveDot"></span>
         <span id="saveStatusText">就绪</span>
@@ -297,7 +302,7 @@
           <label class="form-label">自定义头像图片（可选）</label>
           <div style="display:flex;gap:8px;">
             <button type="button" class="btn btn-sm" id="uploadAvatarBtn">上传头像</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="clearAvatarBtn">使用文字头像</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="clearAvatarBtn">恢复三棱镜 Logo</button>
           </div>
         </div>
         <div class="form-field">
