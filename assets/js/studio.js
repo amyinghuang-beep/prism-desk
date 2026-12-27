@@ -2,6 +2,10 @@ import {
   fetchSettings,
   saveSettings,
   fetchArticles,
+  getCachedSettings,
+  getCachedArticles,
+  cacheArticleInstant,
+  saveArticleKeepalive,
   saveArticle,
   deleteArticle,
   interactArticle,
@@ -97,13 +101,20 @@ function setSaveStatus(text, unsaved = false) {
 
 function markDirty() {
   isDirty = true;
-  setSaveStatus('有未保存更改…', true);
+  setSaveStatus('正在同步…', true);
   updateWordCount();
   updateEmptyPlaceholder();
+  // 0ms 本地即时快照（哪怕立刻关闭网页或切后台也绝不丢字）
+  if (currentArticle) {
+    try {
+      cacheArticleInstant({ ...collectArticlePayload(), updatedAt: new Date().toISOString() });
+    } catch {}
+  }
   if (autosaveTimer) clearTimeout(autosaveTimer);
+  // 极速云端同步：停笔 450ms 即刻写入腾讯云香港 COS
   autosaveTimer = setTimeout(() => {
     persistCurrentArticle({ silent: true });
-  }, 2200);
+  }, 450);
 }
 
 function updateEmptyPlaceholder() {
@@ -984,6 +995,18 @@ function bindEvents() {
   $('saveDraftBtn').addEventListener('click', () => persistCurrentArticle({ status: 'draft' }));
   $('publishBtn').addEventListener('click', () => persistCurrentArticle({ status: 'published' }));
 
+  // 离开页面或切手机后台时，若仍有未推送的改动立即用 keepalive 落盘到云端
+  const flushOnLeave = () => {
+    if (isDirty && currentArticle) {
+      isDirty = false;
+      saveArticleKeepalive(collectArticlePayload());
+    }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushOnLeave();
+  });
+  window.addEventListener('pagehide', flushOnLeave);
+
   // 快捷键 Cmd/Ctrl + S 保存
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -1569,6 +1592,19 @@ function bindEvents() {
 }
 
 async function loadStudioData() {
+  // 0ms 秒开本地缓存
+  const cSettings = getCachedSettings();
+  const cArticles = getCachedArticles('all');
+  const params = new URLSearchParams(window.location.search);
+  const targetId = params.get('id');
+  if (cSettings && cArticles && cArticles.length) {
+    siteSettings = cSettings;
+    articles = cArticles;
+    document.title = `创作后台 · ${siteSettings.siteName}`;
+    const cachedFound = targetId ? articles.find((a) => a.id === targetId) : articles[0];
+    if (cachedFound) loadArticleIntoEditor(cachedFound);
+  }
+
   const [settings, list] = await Promise.all([
     fetchSettings(),
     fetchArticles({ scope: 'all' }),
@@ -1580,8 +1616,11 @@ async function loadStudioData() {
   const info = getServerInfo();
   $('logoutBtn').hidden = !(info.authRequired && info.authenticated);
 
-  const params = new URLSearchParams(window.location.search);
-  const targetId = params.get('id');
+  // 若用户在后台同步期间已经开始打字，绝不覆盖正在输入的内容
+  if (isDirty && currentArticle) {
+    renderSidebarList();
+    return;
+  }
   const found = targetId ? articles.find((a) => a.id === targetId) : articles[0];
   if (found) loadArticleIntoEditor(found);
   else createFreshDraft();

@@ -2,6 +2,9 @@ import {
   fetchSettings,
   fetchArticles,
   fetchArticleById,
+  getCachedSettings,
+  getCachedArticles,
+  getCachedArticleById,
   interactArticle,
   getLikedSet,
   setLikedLocal,
@@ -452,6 +455,20 @@ async function boot() {
   );
 
   const id = resolveArticleId();
+
+  // 0ms 秒开：若本地缓存已有该篇文章，立即渲染正文，后台静默刷新最新阅读量与留言
+  const cSettings = getCachedSettings();
+  const cArticle = id ? getCachedArticleById(id) : null;
+  if (cSettings && cArticle) {
+    siteSettings = cSettings;
+    allPublished = getCachedArticles('published') || [];
+    currentArticle = cArticle;
+    document.getElementById('headerSiteName').textContent = cSettings.siteName;
+    const avatarEl = document.getElementById('headerAvatar');
+    avatarEl.innerHTML = `<img src="${escapeHtml(cSettings.avatarUrl || '/icons/logo.svg')}" alt="${escapeHtml(cSettings.siteName || '三棱镜')}" />`;
+    renderArticle();
+  }
+
   const [settings, list, article] = await Promise.all([
     fetchSettings(),
     fetchArticles({ scope: 'published' }),

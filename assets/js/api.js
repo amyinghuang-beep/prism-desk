@@ -9,6 +9,93 @@ const LS_NOTES_KEY = 'inkpress_notes_v1';
 const LS_SETTINGS_KEY = 'inkpress_settings_v1';
 const LS_LIKED_KEY = 'inkpress_liked_ids_v1';
 
+// 本地极速缓存键（打开页面 0ms 瞬时渲染，随后后台与腾讯云 COS 静默同步）
+const CACHE_SETTINGS_KEY = 'prism_cache_settings_v1';
+const CACHE_ARTICLES_PUB_KEY = 'prism_cache_articles_pub_v1';
+const CACHE_ARTICLES_ALL_KEY = 'prism_cache_articles_all_v1';
+const CACHE_NOTES_KEY = 'prism_cache_notes_v1';
+
+function readCache(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeCache(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch {}
+}
+
+export function getCachedSettings() {
+  const s = readCache(CACHE_SETTINGS_KEY, null);
+  return s ? { ...DEFAULT_SETTINGS, ...s } : null;
+}
+
+export function getCachedArticles(scope = 'published') {
+  const key = scope === 'all' ? CACHE_ARTICLES_ALL_KEY : CACHE_ARTICLES_PUB_KEY;
+  const cached = readCache(key, null);
+  return Array.isArray(cached) ? cached : null;
+}
+
+export function getCachedArticleById(id) {
+  if (!id) return null;
+  const all = readCache(CACHE_ARTICLES_ALL_KEY, []) || [];
+  const pub = readCache(CACHE_ARTICLES_PUB_KEY, []) || [];
+  return all.find((a) => a.id === id) || pub.find((a) => a.id === id) || null;
+}
+
+export function getCachedNotes() {
+  const cached = readCache(CACHE_NOTES_KEY, null);
+  return Array.isArray(cached) ? cached : null;
+}
+
+export function cacheArticleInstant(article) {
+  if (!article || !article.id) return;
+  const upsertInto = (key, onlyPub) => {
+    const list = readCache(key, null);
+    if (!Array.isArray(list)) return;
+    const idx = list.findIndex((a) => a.id === article.id);
+    if (onlyPub && article.status !== 'published') {
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        writeCache(key, list);
+      }
+      return;
+    }
+    if (idx >= 0) list[idx] = { ...list[idx], ...article };
+    else list.unshift(article);
+    writeCache(key, list);
+  };
+  upsertInto(CACHE_ARTICLES_ALL_KEY, false);
+  upsertInto(CACHE_ARTICLES_PUB_KEY, true);
+}
+
+export function saveArticleKeepalive(article) {
+  if (!article) return;
+  cacheArticleInstant(article);
+  if (backendMode === 'api') {
+    try {
+      fetch('/api/articles', {
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ article }),
+      }).catch(() => {});
+    } catch {}
+  } else {
+    const list = readLocalArticles();
+    const idx = list.findIndex((a) => a.id === article.id);
+    if (idx >= 0) list[idx] = { ...list[idx], ...article, updatedAt: new Date().toISOString() };
+    else list.unshift({ ...article, updatedAt: new Date().toISOString() });
+    writeLocalArticles(list);
+  }
+}
+
 let backendMode = null; // 'api' | 'local'
 let serverInfo = {
   storageMode: 'local', // 'cloud' | 'local-file' | 'browser-local'
@@ -174,9 +261,13 @@ export async function fetchSettings() {
       authenticated: Boolean(data.authenticated),
       blobEnabled: Boolean(data.blobEnabled),
     };
-    return { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+    const merged = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+    writeCache(CACHE_SETTINGS_KEY, merged);
+    return merged;
   }
-  return readLocalSettings();
+  const local = readLocalSettings();
+  writeCache(CACHE_SETTINGS_KEY, local);
+  return local;
 }
 
 export async function saveSettings(settings) {
@@ -186,10 +277,12 @@ export async function saveSettings(settings) {
       method: 'POST',
       body: JSON.stringify({ settings }),
     });
+    writeCache(CACHE_SETTINGS_KEY, data.settings);
     return data.settings;
   }
   const merged = { ...readLocalSettings(), ...settings };
   writeLocalSettings(merged);
+  writeCache(CACHE_SETTINGS_KEY, merged);
   return merged;
 }
 
@@ -222,22 +315,30 @@ export async function fetchArticles({ scope = 'published' } = {}) {
   await initClient();
   if (backendMode === 'api') {
     const data = await apiFetch(`/api/articles?scope=${encodeURIComponent(scope)}`);
-    return data.articles || [];
+    const list = data.articles || [];
+    writeCache(scope === 'all' ? CACHE_ARTICLES_ALL_KEY : CACHE_ARTICLES_PUB_KEY, list);
+    if (scope === 'all') {
+      writeCache(CACHE_ARTICLES_PUB_KEY, list.filter((a) => a.status === 'published'));
+    }
+    return list;
   }
   let list = readLocalArticles();
   if (scope !== 'all') {
     list = list.filter((a) => a.status === 'published');
   }
-  return list.sort((a, b) => {
+  const sorted = list.sort((a, b) => {
     if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
     return new Date(b.publishedAt || b.updatedAt).getTime() - new Date(a.publishedAt || a.updatedAt).getTime();
   });
+  writeCache(scope === 'all' ? CACHE_ARTICLES_ALL_KEY : CACHE_ARTICLES_PUB_KEY, sorted);
+  return sorted;
 }
 
 export async function fetchArticleById(id) {
   await initClient();
   if (backendMode === 'api') {
     const data = await apiFetch(`/api/articles?id=${encodeURIComponent(id)}`);
+    if (data.article) cacheArticleInstant(data.article);
     return data.article || null;
   }
   const list = readLocalArticles();
@@ -245,12 +346,14 @@ export async function fetchArticleById(id) {
 }
 
 export async function saveArticle(article) {
+  cacheArticleInstant(article);
   await initClient();
   if (backendMode === 'api') {
     const data = await apiFetch('/api/articles', {
       method: 'POST',
       body: JSON.stringify({ article }),
     });
+    if (data.article) cacheArticleInstant(data.article);
     return data.article;
   }
   const list = readLocalArticles();
@@ -274,10 +377,17 @@ export async function saveArticle(article) {
   if (idx >= 0) list[idx] = next;
   else list.unshift(next);
   writeLocalArticles(list);
+  cacheArticleInstant(next);
   return next;
 }
 
 export async function deleteArticle(id) {
+  const prune = (key) => {
+    const cached = readCache(key, null);
+    if (Array.isArray(cached)) writeCache(key, cached.filter((a) => a.id !== id));
+  };
+  prune(CACHE_ARTICLES_ALL_KEY);
+  prune(CACHE_ARTICLES_PUB_KEY);
   await initClient();
   if (backendMode === 'api') {
     await apiFetch(`/api/articles?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -357,12 +467,16 @@ export async function fetchNotes() {
   await initClient();
   if (backendMode === 'api') {
     const data = await apiFetch('/api/notes');
-    return data.notes || [];
+    const list = data.notes || [];
+    writeCache(CACHE_NOTES_KEY, list);
+    return list;
   }
-  return readLocalNotes().sort((a, b) => {
+  const sorted = readLocalNotes().sort((a, b) => {
     if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
     return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
   });
+  writeCache(CACHE_NOTES_KEY, sorted);
+  return sorted;
 }
 
 export async function addNote({ content, tag = '' }) {
@@ -372,7 +486,9 @@ export async function addNote({ content, tag = '' }) {
       method: 'POST',
       body: JSON.stringify({ content, tag }),
     });
-    return data.notes || [];
+    const list = data.notes || [];
+    writeCache(CACHE_NOTES_KEY, list);
+    return list;
   }
   const list = readLocalNotes();
   list.unshift({
@@ -383,6 +499,7 @@ export async function addNote({ content, tag = '' }) {
     createdAt: new Date().toISOString(),
   });
   writeLocalNotes(list);
+  writeCache(CACHE_NOTES_KEY, list);
   return list;
 }
 
@@ -393,12 +510,15 @@ export async function updateNoteContent(id, { content, tag = '' }) {
       method: 'POST',
       body: JSON.stringify({ id, content, tag }),
     });
-    return data.notes || [];
+    const list = data.notes || [];
+    writeCache(CACHE_NOTES_KEY, list);
+    return list;
   }
   const list = readLocalNotes().map((n) =>
     n.id === id ? { ...n, content: String(content || '').trim().slice(0, 1000), tag: String(tag || '').trim().slice(0, 20) } : n
   );
   writeLocalNotes(list);
+  writeCache(CACHE_NOTES_KEY, list);
   return list;
 }
 
@@ -409,7 +529,9 @@ export async function togglePinNote(id) {
       method: 'POST',
       body: JSON.stringify({ action: 'toggle_pin', id }),
     });
-    return data.notes || [];
+    const list = data.notes || [];
+    writeCache(CACHE_NOTES_KEY, list);
+    return list;
   }
   const list = readLocalNotes().map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n));
   list.sort((a, b) => {
@@ -417,6 +539,7 @@ export async function togglePinNote(id) {
     return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
   });
   writeLocalNotes(list);
+  writeCache(CACHE_NOTES_KEY, list);
   return list;
 }
 
@@ -424,10 +547,13 @@ export async function deleteNote(id) {
   await initClient();
   if (backendMode === 'api') {
     const data = await apiFetch(`/api/notes?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    return data.notes || [];
+    const list = data.notes || [];
+    writeCache(CACHE_NOTES_KEY, list);
+    return list;
   }
   const list = readLocalNotes().filter((n) => n.id !== id);
   writeLocalNotes(list);
+  writeCache(CACHE_NOTES_KEY, list);
   return list;
 }
 

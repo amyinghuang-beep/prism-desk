@@ -1,6 +1,8 @@
 import {
   fetchSettings,
   fetchNotes,
+  getCachedSettings,
+  getCachedNotes,
   addNote,
   updateNoteContent,
   togglePinNote,
@@ -139,6 +141,19 @@ function openLoginModal() {
 }
 
 async function loadData() {
+  // 0ms 秒开缓存
+  const cSettings = getCachedSettings();
+  const cNotes = getCachedNotes();
+  if (cNotes) {
+    if (cSettings) {
+      document.title = `写碎念 · ${cSettings.siteName}`;
+      $('notesSiteName').textContent = cSettings.siteName;
+    }
+    allNotes = cNotes;
+    renderQuickTags();
+    renderArchiveList();
+  }
+
   const [settings, notes] = await Promise.all([fetchSettings(), fetchNotes()]);
   document.title = `写碎念 · ${settings.siteName}`;
   $('notesSiteName').textContent = settings.siteName;

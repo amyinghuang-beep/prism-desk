@@ -173,23 +173,46 @@ export async function saveSettingsToStore(nextSettings) {
   return merged;
 }
 
+// 模块级热缓存（同实例内跳过重复的 initialized 检查，大幅减少 COS 请求次数）
+let _seededInMemory = false;
+
 async function ensureSeeded() {
+  if (_seededInMemory) return;
   const initialized = await kvGetJson('initialized', null);
-  if (initialized) return;
+  if (initialized) {
+    _seededInMemory = true;
+    return;
+  }
   const ids = [];
   for (const art of SEED_ARTICLES) {
     await kvSetJson(`articles/${art.id}`, art);
     ids.push(art.id);
   }
   await kvSetJson('article_ids', ids);
+  await kvSetJson('articles_bundle', SEED_ARTICLES);
   await kvSetJson('initialized', { v: 1, at: new Date().toISOString() });
+  _seededInMemory = true;
 }
 
-export async function listArticles({ includeDrafts = false } = {}) {
+function sortArticlesList(list) {
+  return [...list].sort((a, b) => {
+    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+    const ta = new Date(a.publishedAt || a.updatedAt || 0).getTime();
+    const tb = new Date(b.publishedAt || b.updatedAt || 0).getTime();
+    return tb - ta;
+  });
+}
+
+// 单文件聚合索引：一次 COS GET 即可拿到全部文章，告别 2+N 次串行请求
+async function loadAllArticlesFast() {
+  const bundle = await kvGetJson('articles_bundle', null);
+  if (Array.isArray(bundle)) {
+    _seededInMemory = true;
+    return bundle;
+  }
   await ensureSeeded();
   const ids = (await kvGetJson('article_ids', [])) || [];
   if (!ids.length) return [];
-
   const info = getActiveStorageInfo();
   let list = [];
   if (info.type === 'redis') {
@@ -200,29 +223,31 @@ export async function listArticles({ includeDrafts = false } = {}) {
     const rows = await Promise.all(ids.map((id) => kvGetJson(`articles/${id}`, null)));
     list = rows.filter(Boolean);
   }
+  const sorted = sortArticlesList(list);
+  await kvSetJson('articles_bundle', sorted).catch(() => {});
+  return sorted;
+}
 
-  return list
-    .filter((a) => includeDrafts || a.status === 'published')
-    .sort((a, b) => {
-      if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
-      const ta = new Date(a.publishedAt || a.updatedAt || 0).getTime();
-      const tb = new Date(b.publishedAt || b.updatedAt || 0).getTime();
-      return tb - ta;
-    });
+export async function listArticles({ includeDrafts = false } = {}) {
+  const list = await loadAllArticlesFast();
+  return sortArticlesList(list.filter((a) => includeDrafts || a.status === 'published'));
 }
 
 export async function getArticleById(id) {
-  await ensureSeeded();
   const safeId = sanitizeId(id);
   if (!safeId) return null;
+  const direct = await kvGetJson(`articles/${safeId}`, null);
+  if (direct) return direct;
+  await ensureSeeded();
   return kvGetJson(`articles/${safeId}`, null);
 }
 
 export async function upsertArticle(input) {
-  await ensureSeeded();
   const now = new Date().toISOString();
   const id = sanitizeId(input.id) || `post-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
-  const existing = (await getArticleById(id)) || {};
+  const list = await loadAllArticlesFast();
+  const idx = list.findIndex((a) => a.id === id);
+  const existing = idx >= 0 ? list[idx] : {};
 
   const status = input.status === 'published' ? 'published' : 'draft';
   const next = {
@@ -248,27 +273,42 @@ export async function upsertArticle(input) {
     publishedAt: status === 'published' ? (existing.publishedAt || now) : (existing.publishedAt || ''),
   };
 
-  await kvSetJson(`articles/${id}`, next);
+  if (idx >= 0) list[idx] = next;
+  else list.unshift(next);
+  const sorted = sortArticlesList(list);
+  const ids = sorted.map((a) => a.id);
 
-  const ids = (await kvGetJson('article_ids', [])) || [];
-  if (!ids.includes(id)) {
-    ids.unshift(id);
-    await kvSetJson('article_ids', ids);
-  }
+  // 并行写入单篇文件 + 聚合索引，一次往返完成落盘
+  await Promise.all([
+    kvSetJson(`articles/${id}`, next),
+    kvSetJson('articles_bundle', sorted),
+    kvSetJson('article_ids', ids),
+  ]);
   return next;
 }
 
 export async function removeArticle(id) {
   const safeId = sanitizeId(id);
   if (!safeId) return false;
-  await kvDelete(`articles/${safeId}`);
-  const ids = ((await kvGetJson('article_ids', [])) || []).filter((x) => x !== safeId);
-  await kvSetJson('article_ids', ids);
+  const list = (await loadAllArticlesFast()).filter((a) => a.id !== safeId);
+  const ids = list.map((a) => a.id);
+  await Promise.all([
+    kvDelete(`articles/${safeId}`),
+    kvSetJson('articles_bundle', list),
+    kvSetJson('article_ids', ids),
+  ]);
   return true;
 }
 
 export async function saveExactArticle(article) {
-  await kvSetJson(`articles/${article.id}`, article);
+  const list = await loadAllArticlesFast();
+  const idx = list.findIndex((a) => a.id === article.id);
+  if (idx >= 0) list[idx] = article;
+  else list.unshift(article);
+  await Promise.all([
+    kvSetJson(`articles/${article.id}`, article),
+    kvSetJson('articles_bundle', sortArticlesList(list)),
+  ]);
   return article;
 }
 

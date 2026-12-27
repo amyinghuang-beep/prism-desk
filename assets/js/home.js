@@ -2,6 +2,9 @@ import {
   fetchSettings,
   fetchArticles,
   fetchNotes,
+  getCachedSettings,
+  getCachedArticles,
+  getCachedNotes,
   getServerInfo,
   resolveCoverUrl,
   getArticleUrl,
@@ -209,6 +212,19 @@ function renderNotes() {
 
 async function boot() {
   initFontZoom();
+
+  // 0ms 首屏秒开：优先从本地缓存立刻渲染，后台同步腾讯云 COS 最新数据
+  const cSettings = getCachedSettings();
+  const cArticles = getCachedArticles('published');
+  const cNotes = getCachedNotes();
+  if (cSettings && (cArticles || cNotes)) {
+    siteSettings = cSettings;
+    allArticles = cArticles || [];
+    allNotes = cNotes || [];
+    renderProfile();
+    renderArticles();
+    renderNotes();
+  }
 
   const [settings, articles, notes] = await Promise.all([
     fetchSettings(),
