@@ -12,12 +12,12 @@ function renderAvatar(el, settings) {
     el.innerHTML = `<img src="${escapeHtml(settings.avatarUrl)}" alt="${escapeHtml(settings.siteName)}" />`;
   } else {
     el.style.background = settings.avatarColor || '#7d5233';
-    el.textContent = (settings.avatarText || settings.siteName || '墨').slice(0, 1);
+    el.textContent = (settings.avatarText || settings.siteName || 'A').slice(0, 1);
   }
 }
 
 function renderProfile() {
-  document.title = `${siteSettings.siteName} · 独立写作专栏`;
+  document.title = `${siteSettings.siteName} · 认知公式化 · 决策诗歌化 · 执行格式化`;
   document.getElementById('headerSiteName').textContent = siteSettings.siteName;
   document.getElementById('profileName').textContent = siteSettings.siteName;
   document.getElementById('profileBio').textContent = siteSettings.bio || '';

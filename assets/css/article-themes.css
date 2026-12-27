@@ -124,6 +124,77 @@
   letter-spacing: 0.04em;
 }
 
+/* ANYING 专属块 1：认知公式卡 */
+.wx-article-body .wx-formula-card {
+  margin: 1.6em 0;
+  padding: 20px 22px;
+  border-radius: 12px;
+  background: var(--art-callout-bg);
+  border: 1px solid var(--art-callout-border);
+  text-align: center;
+}
+
+.wx-article-body .wx-formula-label {
+  font-size: 0.78em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--art-muted);
+  margin-bottom: 8px;
+}
+
+.wx-article-body .wx-formula-expr {
+  font-size: 1.15em;
+  font-weight: 700;
+  color: var(--art-heading);
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+}
+
+/* ANYING 专属块 2：决策诗节块 */
+.wx-article-body .wx-poem-block {
+  margin: 1.7em auto;
+  padding: 18px 24px;
+  border-left: 2px solid var(--art-accent);
+  border-right: 2px solid var(--art-accent-soft);
+  background: linear-gradient(90deg, var(--art-quote-bg), transparent);
+  font-family: var(--font-serif);
+  font-size: 1.03em;
+  line-height: 2.05;
+  letter-spacing: 0.08em;
+  color: var(--art-heading);
+}
+
+.wx-article-body .wx-poem-block p {
+  margin: 0 0 0.45em;
+}
+
+.wx-article-body .wx-poem-block p:last-child {
+  margin-bottom: 0;
+}
+
+/* ANYING 专属块 3：执行协议卡 */
+.wx-article-body .wx-protocol-card {
+  margin: 1.6em 0;
+  padding: 16px 20px;
+  border-radius: 10px;
+  background: var(--art-quote-bg);
+  border: 1px solid var(--art-callout-border);
+  border-top: 3px solid var(--art-accent);
+}
+
+.wx-article-body .wx-protocol-title {
+  font-size: 0.92em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--art-accent);
+  margin-bottom: 10px;
+}
+
+.wx-article-body .wx-protocol-card ol,
+.wx-article-body .wx-protocol-card ul {
+  margin: 0;
+}
+
 .wx-article-body ul, .wx-article-body ol {
   margin: 0.9em 0 1.25em;
   padding-left: 1.5em;

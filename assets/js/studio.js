@@ -35,6 +35,9 @@ const TEXT_COLORS = [
 ];
 
 const SLASH_COMMANDS = [
+  { id: 'formula', icon: 'ƒ', label: '认知公式卡', desc: '将复杂思考凝练为可复用公式' },
+  { id: 'poem', icon: '诗', label: '决策诗节块', desc: '以克制韵律沉淀关键抉择心法' },
+  { id: 'protocol', icon: '✓', label: '执行协议卡', desc: '将动作固化为清晰可执行步骤' },
   { id: 'h1', icon: 'H1', label: '一级标题', desc: '章节主标题，带底部分隔线' },
   { id: 'h2', icon: 'H2', label: '二级标题', desc: '公众号经典左侧色条小标题' },
   { id: 'h3', icon: 'H3', label: '三级标题', desc: '段内细分子标题' },
@@ -477,6 +480,21 @@ function execEditorAction(action) {
       insertHtmlAtCaret(`<blockquote><p>${escapeHtml(selText || '在这里输入引用内容或金句…')}</p></blockquote><p><br></p>`);
       return;
     }
+    case 'formula':
+      insertHtmlAtCaret(
+        `<div class="wx-formula-card"><div class="wx-formula-label">认知公式 · FORMULA</div><div class="wx-formula-expr">结果 = 清晰度 × 杠杆 ÷ 噪音</div></div><p><br></p>`
+      );
+      return;
+    case 'poem':
+      insertHtmlAtCaret(
+        `<div class="wx-poem-block"><p>不追风起处，</p><p>只立潮未生；</p><p>落子无声时，</p><p>山河已分明。</p></div><p><br></p>`
+      );
+      return;
+    case 'protocol':
+      insertHtmlAtCaret(
+        `<div class="wx-protocol-card"><div class="wx-protocol-title">执行协议 · PROTOCOL</div><ol><li>触发条件：当……发生时立即启动</li><li>标准动作：在 15 分钟内完成最小闭环</li><li>验收格式：记录输出并归档复盘</li></ol></div><p><br></p>`
+      );
+      return;
     case 'callout':
       insertHtmlAtCaret(
         `<div class="wx-callout"><div class="wx-callout-title">重点提示</div><p>在这里补充要点、背景说明或行动清单…</p></div><p><br></p>`
@@ -704,7 +722,7 @@ function openSettingsModal() {
   $('setSiteName').value = siteSettings.siteName || '';
   $('setAuthorName').value = siteSettings.authorName || '';
   $('setBio').value = siteSettings.bio || '';
-  $('setAvatarText').value = siteSettings.avatarText || '墨';
+  $('setAvatarText').value = siteSettings.avatarText || 'A';
   $('setAvatarColor').value = siteSettings.avatarColor || '#7d5233';
   $('setCollections').value = (siteSettings.collections || []).join(', ');
   $('setFooterNote').value = siteSettings.footerNote || '';
@@ -1075,13 +1093,13 @@ function bindEvents() {
       .filter(Boolean);
     try {
       siteSettings = await saveSettings({
-        siteName: $('setSiteName').value.trim() || '墨笺专栏',
-        authorName: $('setAuthorName').value.trim() || '作者',
+        siteName: $('setSiteName').value.trim() || 'ANYING',
+        authorName: $('setAuthorName').value.trim() || 'ANYING',
         bio: $('setBio').value.trim(),
-        avatarText: $('setAvatarText').value.trim().slice(0, 1) || '墨',
+        avatarText: $('setAvatarText').value.trim().slice(0, 1) || 'A',
         avatarColor: $('setAvatarColor').value || '#7d5233',
         avatarUrl: tempAvatarUrl,
-        collections: nextCollections.length ? nextCollections : ['随笔与思考'],
+        collections: nextCollections.length ? nextCollections : ['认知公式化', '决策诗歌化', '执行格式化'],
         footerNote: $('setFooterNote').value.trim(),
       });
       populateCollectionSelect(collectionSelect.value);

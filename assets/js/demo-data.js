@@ -1,25 +1,25 @@
-// 首次使用时的示例数据（可在创作后台自由编辑或删除）
+// ANYING 初始品牌配置与三大支柱开篇示例文章
 
 export const DEFAULT_SETTINGS = {
-  siteName: '墨笺专栏',
-  authorName: '安影',
-  bio: '独立思考，认真写作。一个完全属于自己的中文长文空间，安静、自由、长期留存。',
-  avatarText: '墨',
+  siteName: 'ANYING',
+  authorName: 'ANYING',
+  bio: '认知公式化，决策诗歌化，执行格式化。',
+  avatarText: 'A',
   avatarColor: '#7d5233',
   avatarUrl: '',
   defaultTheme: 'warm-paper',
-  footerNote: '本文首发于个人独立专栏，欢迎分享链接，转载请注明出处。',
-  collections: ['随笔与思考', '方法与工具', '阅读札记'],
+  footerNote: 'ANYING · 认知公式化 · 决策诗歌化 · 执行格式化',
+  collections: ['认知公式化', '决策诗歌化', '执行格式化'],
 };
 
 export const DEMO_ARTICLES = [
   {
-    id: 'welcome-independent-writing',
-    title: '为什么我决定告别公众号，搭建一个完全属于自己的写作平台',
-    summary: '当我们把每一篇认真写下的文字交托给封闭平台，也就交出了排版自由、修改权和长期存档权。这篇文章记录我搬回独立网页专栏的初衷。',
-    author: '安影',
-    collection: '随笔与思考',
-    tags: ['写作', '独立博客', '数字花园'],
+    id: 'anying-manifesto',
+    title: '认知公式化，决策诗歌化，执行格式化',
+    summary: '把混沌的世界压缩成可计算的公式，把关键的选择写进克制的诗行，再把日常的行动落入稳定的格式。这是 ANYING 的写作坐标系。',
+    author: 'ANYING',
+    collection: '认知公式化',
+    tags: ['认知公式化', '决策诗歌化', '执行格式化'],
     coverUrl: '',
     coverPreset: 0,
     theme: 'warm-paper',
@@ -29,51 +29,49 @@ export const DEMO_ARTICLES = [
     allowComments: true,
     views: 128,
     likes: 24,
-    comments: [
-      {
-        id: 'c-demo-1',
-        author: '林澈',
-        content: '这个排版阅读起来太舒服了，比公众号清爽很多，没有底部杂乱的广告和推荐。',
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(),
-        pinned: true,
-      },
-    ],
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
+    comments: [],
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 36).toISOString(),
     updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
-    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 36).toISOString(),
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
     contentHtml: `
-      <p>写文章这件事，原本应该非常单纯：打开一张干净的纸，把脑子里反复打磨过的念头落成句子，再发给愿意静下心来读完的人。</p>
-      <p>过去几年里，微信公众号确实培养了一代中文读者的长文阅读习惯——居中的 <strong>677px 黄金栏宽</strong>、克制的留白、舒适的行距，让手机和电脑上的阅读都像翻开一本精致的小册子。</p>
-      <blockquote><p>真正让人留恋的从来不是平台本身，而是那种「写得顺手、读得舒服」的排版质感。</p></blockquote>
-      <h2>一、为什么想要一个自己的写作空间？</h2>
-      <p>随着文章越写越多，封闭平台的束缚也越来越明显：</p>
-      <ul>
-        <li><strong>随时修改的自由</strong>：发出去之后发现一个错别字、想补充一段新思考，不应该被限制只能改几个字。</li>
-        <li><strong>链接开放与长期留存</strong>：每一篇文章都应该有一个干净、永久、任何浏览器都能直接打开的网址。</li>
-        <li><strong>更安静的阅读体验</strong>：没有弹窗广告、没有强制跳转，读者打开页面就是纯粹的文字。</li>
-      </ul>
-      <div class="wx-callout">
-        <div class="wx-callout-title">写作台小贴士</div>
-        <p>点击页面右上角的「创作后台」，你可以像在公众号后台一样编辑这篇文章：支持直接粘贴图片、输入 <code>/</code> 呼出排版菜单、一键切换 6 套公众号风排版主题，还能实时在手机预览框里查看最终效果。</p>
+      <p>大多数人的内耗，源于三件事混在了一起：用情绪去理解世界，用焦虑去做选择，用临时起意去执行。</p>
+      <p><strong>ANYING</strong> 试图把这三层彻底拆开，让每一层都回到它最锋利的形态。</p>
+      <h2>一、认知公式化</h2>
+      <p>复杂现象之所以让人疲惫，是因为我们总在逐个记忆特例。当你把经验提炼为变量之间的关系，世界便从「叙事」变成「结构」。</p>
+      <div class="wx-formula-card">
+        <div class="wx-formula-label">认知公式 · FORMULA</div>
+        <div class="wx-formula-expr">清醒度 = 有效结构 ÷ 情绪噪音</div>
       </div>
-      <h2>二、把工具握在自己手里</h2>
-      <p>现在你看到的这个平台，源码托管在 GitHub，网站部署在 Vercel，数据存放在你自己的云端数据库里。它轻巧到不需要任何复杂的运维，却完整保留了你最熟悉的图文创作体验：</p>
-      <ol>
-        <li>支持所见即所得富文本排版，同时兼容 <code># 标题</code>、<code>&gt; 引用</code>、<code>- 列表</code> 等快捷语法；</li>
-        <li>内置封面生成、摘要提取、草稿自动保存、合集归档与一键排版美化；</li>
-        <li>写完一键发布即可生成独立文章链接，也可以一键导出 Markdown 备份，或复制带样式的图文直接备用。</li>
-      </ol>
+      <p>公式不是为了冷冰冰地简化人生，而是让你在信息过载时，一眼看清真正起作用的那个因子。</p>
+      <h2>二、决策诗歌化</h2>
+      <p>当所有数据都算完之后，真正重要的决定依然面对不确定性。此时需要的不再是冗长的利弊表，而是直指本心、删繁就简的审美与定力——像一首极短的诗，容不得一个多余的字。</p>
+      <div class="wx-poem-block">
+        <p>凡事问归处，</p>
+        <p>不与噪音争；</p>
+        <p>该舍一念断，</p>
+        <p>既行步步生。</p>
+      </div>
+      <h2>三、执行格式化</h2>
+      <p>灵感昂贵，意志力脆弱，唯独「格式」可以穿越状态的高低起伏。把正确动作写成可重复触发的协议，执行就不再消耗心力。</p>
+      <div class="wx-protocol-card">
+        <div class="wx-protocol-title">执行协议 · PROTOCOL</div>
+        <ol>
+          <li><strong>定界</strong>：明确每次行动的唯一目标与截止边界；</li>
+          <li><strong>成模</strong>：把高频动作沉淀为固定模板与检查清单；</li>
+          <li><strong>复盘</strong>：用客观记录替代事后自责，反哺下一条公式。</li>
+        </ol>
+      </div>
       <hr />
-      <p>愿这里成为你长期写作、沉淀思考的安静角落。现在就可以进入创作后台，写下你的第一篇正式文章。</p>
+      <p>在创作后台输入 <code>/</code>，你可以随时调用「认知公式卡」「决策诗节块」「执行协议卡」，把每一篇长文写得清晰、克制、长久耐读。</p>
     `.trim(),
   },
   {
-    id: 'typography-guide-wechat-style',
-    title: '让中文长文读起来像杂志一样舒服：我的 5 条排版习惯',
-    summary: '好内容配好排版，读者的完读率会提高一倍。分享五个在公众号和独立专栏里都屡试不爽的中文排版细节。',
-    author: '安影',
-    collection: '方法与工具',
-    tags: ['排版', '写作技巧'],
+    id: 'poetry-of-decisions',
+    title: '为什么越重大的决定，越应该写得像一首短诗',
+    summary: '冗长的论证往往是在给犹豫寻找借口。真正成熟的决策原则，总是简短、有韵律、能在风雨来临时一秒想起。',
+    author: 'ANYING',
+    collection: '决策诗歌化',
+    tags: ['决策诗歌化', '心法', '判断力'],
     coverUrl: '',
     coverPreset: 1,
     theme: 'ink-serif',
@@ -84,22 +82,49 @@ export const DEMO_ARTICLES = [
     views: 86,
     likes: 15,
     comments: [],
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(),
-    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(),
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(),
+    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 60).toISOString(),
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 60).toISOString(),
     contentHtml: `
-      <p>很多人以为排版就是堆砌花哨的模板和动图，其实恰恰相反——<strong>真正高级的中文排版，是让格式退居幕后，让文字自然呼吸。</strong></p>
-      <div class="wx-section-badge">01 · 控制每段长度，手机屏幕不超过 4 行</div>
-      <p>在手机上阅读时，一段超过 150 字的文字会变成密不透风的「文字墙」。每表达完一个小意思就果断分段，段与段之间留出舒适间距，读起来会轻松得多。</p>
-      <div class="wx-section-badge">02 · 善用二级标题建立阅读节奏</div>
-      <p>长文每隔 400 到 600 字设置一个清晰的小标题，不仅能帮读者快速扫读，右侧也会自动生成文章目录，方便回顾与跳转。</p>
-      <div class="wx-section-badge">03 · 全文主色调只用一种</div>
-      <p>一篇文章里同时出现红、蓝、绿、紫四种高亮色会显得杂乱。选定一套主题色，重点句子用<strong>加粗</strong>或<mark>浅色荧光标记</mark>点到为止即可。</p>
-      <blockquote><p>排版不是装饰，而是作者替读者提前做好的视觉导航。</p></blockquote>
-      <div class="wx-section-badge">04 · 中英文之间留一个空格</div>
-      <p>像「使用 GitHub 与 Vercel 部署」这样在中英文与数字之间保留空格，视觉上会立刻精致很多。在创作后台点击工具栏里的「一键排版」，系统会自动帮你处理这些细节。</p>
-      <div class="wx-section-badge">05 · 用好引用块和重点卡片</div>
-      <p>核心金句放进引用块，补充说明或步骤清单放进提示卡片，能让整篇文章层次分明、张弛有度。</p>
+      <p>人在平静时能写出三千字的分析，但在真正面临取舍的那三秒钟，脑海里留得下来的，往往只有一句极短的话。</p>
+      <div class="wx-poem-block">
+        <p>宁可慢半拍，不走回头路；</p>
+        <p>宁可少一件事，不失一颗心。</p>
+      </div>
+      <p>诗歌的本质是高密度的删减。把你的决策准则打磨到无法再删去任何一个词，它就不再只是想法，而成为关键时刻的直觉。</p>
+    `.trim(),
+  },
+  {
+    id: 'format-of-execution',
+    title: '把日常动作格式化：告别靠情绪启动的低效循环',
+    summary: '不要等待「状态好了再开始」。给写作、复盘与深度工作建立固定格式，让启动成本降到接近于零。',
+    author: 'ANYING',
+    collection: '执行格式化',
+    tags: ['执行格式化', '协议', '行动系统'],
+    coverUrl: '',
+    coverPreset: 3,
+    theme: 'warm-paper',
+    status: 'published',
+    isOriginal: true,
+    pinned: false,
+    allowComments: true,
+    views: 64,
+    likes: 11,
+    comments: [],
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 108).toISOString(),
+    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
+    contentHtml: `
+      <p>执行失败，很少是因为不知道怎么做，而是每一次开始都要重新决定「从哪里下手」。</p>
+      <div class="wx-protocol-card">
+        <div class="wx-protocol-title">每日写作启动格式 · SOP</div>
+        <ol>
+          <li>打开 ANYING 创作后台，新建一篇草稿并先定好所属合集；</li>
+          <li>只写三行：一个核心公式、一句关键判断、三条可执行动作；</li>
+          <li>围绕这三行展开 800 字，完成后点击一键排版与发布。</li>
+        </ol>
+      </div>
+      <p>当格式足够清晰，行动就会变得像呼吸一样自然。</p>
     `.trim(),
   },
 ];

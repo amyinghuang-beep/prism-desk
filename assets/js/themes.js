@@ -191,7 +191,7 @@ export function generateCoverDataUrl(title, subtitle, presetIndex = 0, variant =
   // 专栏小标
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
   ctx.font = `500 ${isThumb ? 18 : 22}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
-  ctx.fillText(subtitle || '原创专栏文章', padX, isThumb ? 82 : 120);
+  ctx.fillText(subtitle || 'ANYING', padX, isThumb ? 82 : 120);
 
   // 主标题自动换行
   const cleanTitle = (title || '未命名文章').trim();
@@ -297,7 +297,16 @@ export function buildInlineStyledHtml(articleHtml, themeId = 'wechat-classic') {
     el.setAttribute('style', `margin:20px 0;padding:12px 16px;background:#f7f8fa;border-left:3.5px solid ${accent};border-radius:0 6px 6px 0;color:#555555;font-size:15px;`);
   });
   root.querySelectorAll('.wx-callout').forEach((el) => {
-    el.setAttribute('style', `margin:20px 0;padding:14px 16px;background:#f5f9f6;border:1px solid ${accent}44;border-radius:8px;font-size:15px;color:#333333;`);
+    el.setAttribute('style', `margin:20px 0;padding:14px 16px;background:#f3ecdf;border:1px solid ${accent}44;border-radius:8px;font-size:15px;color:#433224;`);
+  });
+  root.querySelectorAll('.wx-formula-card').forEach((el) => {
+    el.setAttribute('style', `margin:24px 0;padding:18px 20px;background:#f3ecdf;border:1px solid #dfd1bc;border-radius:10px;text-align:center;color:#332418;`);
+  });
+  root.querySelectorAll('.wx-poem-block').forEach((el) => {
+    el.setAttribute('style', `margin:24px 0;padding:16px 22px;border-left:2px solid ${accent};background:#f1eadc;font-family:Georgia,serif;line-height:2;letter-spacing:0.08em;color:#332418;`);
+  });
+  root.querySelectorAll('.wx-protocol-card').forEach((el) => {
+    el.setAttribute('style', `margin:24px 0;padding:16px 20px;background:#f1eadc;border:1px solid #dfd1bc;border-top:3px solid ${accent};border-radius:8px;color:#433224;`);
   });
   root.querySelectorAll('img').forEach((el) => {
     el.setAttribute('style', 'max-width:100%;height:auto;border-radius:6px;display:block;margin:16px auto;');
