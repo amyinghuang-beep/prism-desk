@@ -1,10 +1,10 @@
-/* 公开专栏首页 + 微信公众号风文章阅读页样式 */
+/* 公开专栏首页 + 微信公众号风文章阅读页样式（米纸棕墨主题 + 实时字体缩放） */
 
 .site-header {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(251, 248, 241, 0.92);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-light);
 }
@@ -25,7 +25,7 @@
   align-items: center;
   gap: 10px;
   font-weight: 700;
-  font-size: 16px;
+  font-size: calc(16px * var(--font-scale, 1));
   color: var(--text-primary);
   min-width: 0;
 }
@@ -39,7 +39,7 @@
   justify-content: center;
   font-size: 15px;
   font-weight: 700;
-  color: #ffffff;
+  color: #fdfaf4;
   background: var(--brand);
   overflow: hidden;
   flex-shrink: 0;
@@ -77,6 +77,7 @@
   border-radius: 999px;
   border: 1px solid var(--border-default);
   background: var(--bg-page);
+  color: var(--text-primary);
   font-size: 13.5px;
   outline: none;
   transition: width var(--transition), border-color var(--transition), background var(--transition);
@@ -84,7 +85,7 @@
 
 .search-input:focus {
   width: 260px;
-  background: var(--bg-surface);
+  background: var(--bg-elevated);
   border-color: var(--brand);
 }
 
@@ -116,11 +117,11 @@
   justify-content: center;
   font-size: 28px;
   font-weight: 700;
-  color: #ffffff;
+  color: #fdfaf4;
   background: var(--brand);
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(7, 193, 96, 0.22);
+  box-shadow: 0 6px 18px rgba(125, 82, 51, 0.22);
 }
 
 .profile-avatar img {
@@ -144,23 +145,24 @@
 
 .profile-name {
   margin: 0;
-  font-size: 22px;
+  font-size: calc(22px * var(--font-scale, 1));
   font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--text-primary);
 }
 
 .profile-bio {
   margin: 0 0 12px;
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--font-scale, 1));
   color: var(--text-secondary);
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .profile-stats {
   display: flex;
   align-items: center;
   gap: 18px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   color: var(--text-tertiary);
 }
 
@@ -192,7 +194,7 @@
   border: 1px solid var(--border-light);
   background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--font-scale, 1));
   font-weight: 500;
   transition: all var(--transition);
 }
@@ -203,9 +205,9 @@
 }
 
 .tab-chip.active {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: #ffffff;
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fdfaf4;
 }
 
 /* 头条精选卡片（2.35:1 公众号经典比例） */
@@ -229,7 +231,7 @@
 .featured-cover {
   aspect-ratio: 2.35 / 1;
   width: 100%;
-  background: #e5e7eb;
+  background: var(--bg-subtle);
   overflow: hidden;
   position: relative;
 }
@@ -259,7 +261,7 @@
 
 .featured-title {
   margin: 0 0 10px;
-  font-size: 21px;
+  font-size: calc(21px * var(--font-scale, 1));
   font-weight: 700;
   line-height: 1.4;
   color: var(--text-primary);
@@ -267,7 +269,7 @@
 
 .featured-summary {
   margin: 0 0 14px;
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--font-scale, 1));
   line-height: 1.7;
   color: var(--text-secondary);
   display: -webkit-box;
@@ -282,7 +284,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--font-scale, 1));
   color: var(--text-tertiary);
 }
 
@@ -322,7 +324,7 @@
 }
 
 .feed-item:hover {
-  background: #fafbfc;
+  background: var(--bg-page);
 }
 
 .feed-content {
@@ -332,7 +334,7 @@
 
 .feed-title {
   margin: 0 0 8px;
-  font-size: 17.5px;
+  font-size: calc(17.5px * var(--font-scale, 1));
   font-weight: 600;
   line-height: 1.45;
   color: var(--text-primary);
@@ -340,7 +342,7 @@
 
 .feed-summary {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale, 1));
   color: var(--text-secondary);
   line-height: 1.65;
   display: -webkit-box;
@@ -375,20 +377,20 @@
 
 .empty-state h3 {
   margin: 12px 0 8px;
-  font-size: 17px;
+  font-size: calc(17px * var(--font-scale, 1));
   color: var(--text-primary);
 }
 
 .empty-state p {
   margin: 0 0 18px;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale, 1));
   color: var(--text-tertiary);
 }
 
 .site-footer {
   text-align: center;
   padding: 30px 20px 44px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   color: var(--text-tertiary);
 }
 
@@ -410,25 +412,29 @@
   transition: background 220ms ease, color 220ms ease;
 }
 
+/* 暗褐夜读模式 */
 [data-reader-mode="dark"] {
-  --bg-page: #111317;
-  --bg-surface: #181b20;
-  --bg-subtle: #23272f;
-  --bg-hover: #2c313b;
-  --text-primary: #eceff4;
-  --text-secondary: #a7b0be;
-  --text-tertiary: #788292;
-  --border-light: #262b34;
-  --border-default: #333945;
-  --border-strong: #464e5e;
+  --bg-page: #191512;
+  --bg-surface: #211c17;
+  --bg-subtle: #2c251f;
+  --bg-hover: #362e26;
+  --bg-elevated: #27211c;
+  --text-primary: #e6dac8;
+  --text-secondary: #b8a793;
+  --text-tertiary: #8d7d6b;
+  --border-light: #312922;
+  --border-default: #3f352c;
+  --border-strong: #54473b;
+  --brand: #c99668;
+  --brand-hover: #d8a77b;
 }
 
 [data-reader-mode="dark"] .site-header {
-  background: rgba(24, 27, 32, 0.92);
+  background: rgba(33, 28, 23, 0.92);
 }
 
 [data-reader-mode="sepia"] .site-header {
-  background: rgba(250, 246, 237, 0.92);
+  background: rgba(244, 235, 216, 0.92);
 }
 
 .reader-layout {
@@ -452,7 +458,7 @@
 
 .article-title {
   margin: 0 0 16px;
-  font-size: 26px;
+  font-size: calc(26px * var(--font-scale, 1));
   font-weight: 700;
   line-height: 1.38;
   letter-spacing: -0.01em;
@@ -464,17 +470,13 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale, 1));
   color: var(--text-tertiary);
 }
 
 .article-account-link {
-  color: #576b95;
+  color: var(--brand);
   font-weight: 500;
-}
-
-[data-reader-mode="dark"] .article-account-link {
-  color: #7ea3e0;
 }
 
 .article-account-link:hover {
@@ -525,7 +527,7 @@
 
 .toc-link {
   display: block;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   line-height: 1.45;
   color: var(--text-secondary);
   padding: 2px 0;
@@ -539,7 +541,7 @@
 
 .toc-level-3 {
   padding-left: 14px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--font-scale, 1));
 }
 
 /* 文末合集卡片、标签与互动栏 */
@@ -551,7 +553,7 @@
 }
 
 .tag-chip {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--font-scale, 1));
   padding: 4px 11px;
   border-radius: 999px;
   background: var(--bg-subtle);
@@ -567,7 +569,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--font-scale, 1));
 }
 
 .collection-banner-label {
@@ -576,19 +578,15 @@
 }
 
 .collection-banner-name {
-  color: #576b95;
+  color: var(--brand);
   font-weight: 600;
-}
-
-[data-reader-mode="dark"] .collection-banner-name {
-  color: #7ea3e0;
 }
 
 .article-copyright {
   margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--border-light);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   color: var(--text-tertiary);
   line-height: 1.65;
 }
@@ -606,7 +604,7 @@
 }
 
 .interact-left {
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--font-scale, 1));
   color: var(--text-tertiary);
 }
 
@@ -650,7 +648,7 @@
 }
 
 .prev-next-title {
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   display: -webkit-box;
@@ -673,7 +671,7 @@
 
 .comments-header h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--font-scale, 1));
   font-weight: 600;
 }
 
@@ -720,7 +718,7 @@
 }
 
 .comment-author {
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--font-scale, 1));
   font-weight: 600;
   color: var(--text-secondary);
   display: inline-flex;
@@ -734,7 +732,7 @@
 }
 
 .comment-body {
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--font-scale, 1));
   line-height: 1.65;
   color: var(--text-primary);
   white-space: pre-wrap;
@@ -745,7 +743,7 @@
   position: fixed;
   inset: 0;
   z-index: 2000;
-  background: rgba(0, 0, 0, 0.86);
+  background: rgba(34, 24, 17, 0.88);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -803,10 +801,10 @@
     height: 76px;
   }
   .feed-title {
-    font-size: 16px;
+    font-size: calc(16px * var(--font-scale, 1));
   }
   .article-title {
-    font-size: 22px;
+    font-size: calc(22px * var(--font-scale, 1));
   }
   .prev-next-nav {
     grid-template-columns: 1fr;

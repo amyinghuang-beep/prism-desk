@@ -17,6 +17,7 @@ import {
   sanitizeArticleHtml,
   stripHtml,
 } from './themes.js';
+import { initFontZoom, getFontScale, setFontScale } from './font-zoom.js';
 
 const FONT_SIZES = [
   { label: '标准', px: '16px' },
@@ -119,28 +120,28 @@ function drawShareCard(article, settings) {
   canvas.height = 980;
   const ctx = canvas.getContext('2d');
 
-  // 卡片纸感底色
-  ctx.fillStyle = '#f8f9fa';
+  // 卡片米纸底色
+  ctx.fillStyle = '#f5f0e6';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 内层白卡片
-  ctx.fillStyle = '#ffffff';
+  // 内层米白卡片
+  ctx.fillStyle = '#fbf8f1';
   ctx.beginPath();
   ctx.roundRect(36, 36, 688, 908, 22);
   ctx.fill();
 
-  // 顶部色带
-  ctx.fillStyle = '#07c160';
+  // 顶部棕墨色带
+  ctx.fillStyle = '#7d5233';
   ctx.beginPath();
   ctx.roundRect(36, 36, 688, 12, [22, 22, 0, 0]);
   ctx.fill();
 
   // 专栏头
-  ctx.fillStyle = '#07c160';
+  ctx.fillStyle = '#7d5233';
   ctx.font = '600 24px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillText(settings.siteName || '墨笺专栏', 82, 118);
 
-  ctx.fillStyle = '#8c8c8c';
+  ctx.fillStyle = '#927c68';
   ctx.font = '400 20px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillText(`${article.author || settings.authorName} · ${formatDate(article.publishedAt || article.updatedAt)}`, 82, 154);
 
@@ -168,7 +169,7 @@ function drawShareCard(article, settings) {
     '700 40px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
     3
   );
-  ctx.fillStyle = '#191919';
+  ctx.fillStyle = '#433224';
   ctx.font = '700 40px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
   let y = 248;
   for (const l of titleLines) {
@@ -177,7 +178,7 @@ function drawShareCard(article, settings) {
   }
 
   // 分割线
-  ctx.fillStyle = '#e5e7eb';
+  ctx.fillStyle = '#dfd1bc';
   ctx.fillRect(82, y + 10, 64, 4);
 
   // 摘要摘录
@@ -188,7 +189,7 @@ function drawShareCard(article, settings) {
     '400 25px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
     7
   );
-  ctx.fillStyle = '#555555';
+  ctx.fillStyle = '#6b5542';
   ctx.font = '400 25px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
   y += 66;
   for (const l of bodyLines) {
@@ -197,18 +198,18 @@ function drawShareCard(article, settings) {
   }
 
   // 底部链接提示
-  ctx.strokeStyle = '#ebedf0';
+  ctx.strokeStyle = '#e6decb';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(82, 822);
   ctx.lineTo(678, 822);
   ctx.stroke();
 
-  ctx.fillStyle = '#191919';
+  ctx.fillStyle = '#433224';
   ctx.font = '600 21px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillText('打开链接阅读全文', 82, 868);
 
-  ctx.fillStyle = '#8c8c8c';
+  ctx.fillStyle = '#927c68';
   ctx.font = '400 18px Menlo, Consolas, monospace';
   const urlStr = window.location.href.replace(/^https?:\/\//, '').slice(0, 52);
   ctx.fillText(urlStr, 82, 902);
@@ -258,7 +259,7 @@ function renderArticle() {
         : ''
     }
 
-    <div class="wx-article-body" id="articleBody" data-theme="${escapeHtml(art.theme || siteSettings.defaultTheme || 'wechat-classic')}">
+    <div class="wx-article-body" id="articleBody" data-theme="${escapeHtml(art.theme || siteSettings.defaultTheme || 'warm-paper')}">
       ${sanitizeArticleHtml(art.contentHtml || '<p>暂无正文内容。</p>')}
     </div>
 
@@ -410,12 +411,18 @@ function renderArticle() {
 }
 
 async function boot() {
+  initFontZoom();
   applyReaderPrefs();
 
   document.getElementById('fontSizeBtn').addEventListener('click', () => {
     fontIdx = (fontIdx + 1) % FONT_SIZES.length;
     localStorage.setItem('inkpress_font_idx', String(fontIdx));
     applyReaderPrefs();
+    // 同步缩放提示，保持直观反馈
+    const targetScale = fontIdx === 0 ? 1 : fontIdx === 1 ? 1.12 : 1.25;
+    if (Math.abs(getFontScale() - targetScale) > 0.01) {
+      setFontScale(targetScale, true);
+    }
   });
 
   document.getElementById('readerModeBtn').addEventListener('click', () => {
@@ -472,7 +479,7 @@ async function boot() {
   if (settings.avatarUrl) {
     avatarEl.innerHTML = `<img src="${escapeHtml(settings.avatarUrl)}" alt="${escapeHtml(settings.siteName)}" />`;
   } else {
-    avatarEl.style.background = settings.avatarColor || '#07c160';
+    avatarEl.style.background = settings.avatarColor || '#7d5233';
     avatarEl.textContent = (settings.avatarText || settings.siteName || '墨').slice(0, 1);
   }
 

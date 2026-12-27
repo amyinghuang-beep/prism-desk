@@ -1,5 +1,6 @@
 import { fetchSettings, fetchArticles, getServerInfo, resolveCoverUrl, getArticleUrl } from './api.js';
 import { escapeHtml, formatDate, countWords, estimateReadMinutes, stripHtml } from './themes.js';
+import { initFontZoom } from './font-zoom.js';
 
 let allArticles = [];
 let siteSettings = null;
@@ -10,7 +11,7 @@ function renderAvatar(el, settings) {
   if (settings.avatarUrl) {
     el.innerHTML = `<img src="${escapeHtml(settings.avatarUrl)}" alt="${escapeHtml(settings.siteName)}" />`;
   } else {
-    el.style.background = settings.avatarColor || '#07c160';
+    el.style.background = settings.avatarColor || '#7d5233';
     el.textContent = (settings.avatarText || settings.siteName || '墨').slice(0, 1);
   }
 }
@@ -184,6 +185,7 @@ function renderArticles() {
 }
 
 async function boot() {
+  initFontZoom();
   const params = new URLSearchParams(window.location.search);
   const initialCollection = params.get('collection');
   if (initialCollection) activeCollection = initialCollection;

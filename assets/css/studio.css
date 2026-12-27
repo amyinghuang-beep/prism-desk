@@ -1,7 +1,8 @@
-/* 微信公众号风格创作后台样式 */
+/* 微信公众号风格创作后台样式（温润米纸 + 棕墨主题 + 实时字体缩放） */
 
 body.studio-body {
-  background: #f3f4f6;
+  background: var(--bg-page);
+  color: var(--text-primary);
   overflow: hidden;
   height: 100vh;
   display: flex;
@@ -11,7 +12,7 @@ body.studio-body {
 /* ====== 顶部主导航栏 ====== */
 .studio-topbar {
   height: 54px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border-bottom: 1px solid var(--border-light);
   padding: 0 16px;
   display: flex;
@@ -63,7 +64,7 @@ body.studio-body {
 /* ====== 公众号风格格式化工具栏 ====== */
 .editor-toolbar {
   min-height: 44px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border-bottom: 1px solid var(--border-light);
   padding: 5px 16px;
   display: flex;
@@ -99,7 +100,7 @@ body.studio-body {
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
-  color: #374151;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
   transition: background var(--transition), color var(--transition), border-color var(--transition);
@@ -112,7 +113,7 @@ body.studio-body {
 
 .tb-btn.active {
   background: var(--brand-soft);
-  color: #068944;
+  color: var(--brand);
   border-color: var(--brand-border);
 }
 
@@ -121,16 +122,16 @@ body.studio-body {
   padding: 0 8px;
   border-radius: 6px;
   border: 1px solid var(--border-light);
-  background: #fafafa;
+  background: var(--bg-page);
   font-size: 12.5px;
-  color: #374151;
+  color: var(--text-primary);
   outline: none;
   cursor: pointer;
 }
 
 .tb-select:hover, .tb-select:focus {
   border-color: var(--border-strong);
-  background: #ffffff;
+  background: var(--bg-elevated);
 }
 
 /* 颜色选择器浮层 */
@@ -142,7 +143,7 @@ body.studio-body {
   position: absolute;
   top: 36px;
   left: 0;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
@@ -165,7 +166,7 @@ body.studio-body {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(67, 50, 36, 0.16);
   padding: 0;
   transition: transform 120ms ease;
 }
@@ -186,7 +187,7 @@ body.studio-body {
 /* 左侧文章与草稿管理栏 */
 .studio-sidebar {
   width: 280px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border-right: 1px solid var(--border-light);
   display: flex;
   flex-direction: column;
@@ -216,13 +217,14 @@ body.studio-body {
   border: 1px solid var(--border-light);
   border-radius: 6px;
   background: var(--bg-page);
+  color: var(--text-primary);
   font-size: 13px;
   outline: none;
 }
 
 .sidebar-search:focus {
   border-color: var(--brand);
-  background: #ffffff;
+  background: var(--bg-elevated);
 }
 
 .sidebar-filters {
@@ -269,12 +271,12 @@ body.studio-body {
 }
 
 .doc-item.active {
-  background: #f0fbf5;
+  background: var(--brand-soft);
   border-color: var(--brand-border);
 }
 
 .doc-item-title {
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   line-height: 1.4;
@@ -320,7 +322,7 @@ body.studio-body {
 }
 
 .mini-icon-btn:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: rgba(67, 50, 36, 0.08);
   color: var(--text-primary);
 }
 
@@ -348,7 +350,7 @@ body.studio-body {
 .editor-paper {
   max-width: 760px;
   margin: 0 auto;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
@@ -365,7 +367,7 @@ body.studio-body {
   border: none;
   outline: none;
   resize: none;
-  font-size: 25px;
+  font-size: calc(25px * var(--font-scale, 1));
   font-weight: 700;
   line-height: 1.4;
   color: var(--text-primary);
@@ -402,7 +404,7 @@ body.studio-body {
   border: 1px solid transparent;
   border-radius: 6px;
   background: var(--bg-page);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   color: var(--text-secondary);
   outline: none;
   transition: border-color var(--transition), background var(--transition);
@@ -410,7 +412,7 @@ body.studio-body {
 
 .inline-meta-input:hover, .inline-meta-input:focus {
   border-color: var(--border-default);
-  background: #ffffff;
+  background: var(--bg-elevated);
   color: var(--text-primary);
 }
 
@@ -445,7 +447,7 @@ body.studio-body {
   position: absolute;
   top: 0;
   left: 0;
-  font-size: 15.5px;
+  font-size: calc(15.5px * var(--font-scale, 1));
 }
 
 .wx-editor-canvas figure.wx-figure {
@@ -459,7 +461,7 @@ body.studio-body {
 
 .wx-editor-canvas figcaption:empty::before {
   content: "点击添加图片说明（选填）";
-  color: #b8bcc2;
+  color: var(--text-placeholder);
 }
 
 /* 拖拽图片进入提示态 */
@@ -467,14 +469,14 @@ body.studio-body {
   outline: 2px dashed var(--brand);
   outline-offset: 8px;
   border-radius: 8px;
-  background: rgba(7, 193, 96, 0.03);
+  background: rgba(125, 82, 51, 0.04);
 }
 
 /* ====== 文末公众号式发布设置卡片 ====== */
 .publish-settings-card {
   max-width: 760px;
   margin: 20px auto 0;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
@@ -483,7 +485,7 @@ body.studio-body {
 
 .settings-section-title {
   margin: 0 0 18px;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale, 1));
   font-weight: 700;
   color: var(--text-primary);
   display: flex;
@@ -533,7 +535,7 @@ body.studio-body {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1.5px solid var(--border-light);
-  background: #ffffff;
+  background: var(--bg-elevated);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -546,7 +548,7 @@ body.studio-body {
 
 .theme-option.active {
   border-color: var(--brand);
-  background: #f2fbf6;
+  background: var(--brand-soft);
 }
 
 .theme-dot {
@@ -584,7 +586,7 @@ body.studio-body {
   width: 248px;
   max-height: 320px;
   overflow-y: auto;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
@@ -649,8 +651,8 @@ body.studio-body {
 .selection-bubble {
   position: fixed;
   z-index: 550;
-  background: #1f2329;
-  color: #ffffff;
+  background: #433224;
+  color: #fbf8f1;
   border-radius: 8px;
   padding: 4px;
   display: flex;
@@ -666,7 +668,7 @@ body.studio-body {
 .bubble-btn {
   border: none;
   background: transparent;
-  color: #f3f4f6;
+  color: #fbf8f1;
   height: 28px;
   min-width: 28px;
   padding: 0 7px;
@@ -676,7 +678,7 @@ body.studio-body {
 }
 
 .bubble-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(251, 248, 241, 0.16);
 }
 
 /* 下拉菜单 */
@@ -689,7 +691,7 @@ body.studio-body {
   right: 0;
   top: 40px;
   width: 204px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
@@ -731,17 +733,18 @@ body.studio-body {
   height: 680px;
   max-height: 76vh;
   border-radius: 36px;
-  border: 10px solid #1f2329;
-  background: #ffffff;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  border: 10px solid #3a2b20;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 24px 60px rgba(45, 32, 22, 0.28);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
 .phone-frame[data-reader-mode="dark"] {
-  background: #181b20;
-  color: #eceff4;
+  background: #211c17;
+  color: #e6dac8;
 }
 
 .phone-status-bar {
@@ -752,7 +755,7 @@ body.studio-body {
   justify-content: space-between;
   font-size: 12.5px;
   font-weight: 600;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+  border-bottom: 1px solid rgba(125, 82, 51, 0.16);
   flex-shrink: 0;
 }
 
@@ -764,7 +767,7 @@ body.studio-body {
 
 .phone-article-title {
   margin: 0 0 12px;
-  font-size: 21px;
+  font-size: calc(21px * var(--font-scale, 1));
   font-weight: 700;
   line-height: 1.38;
 }
@@ -774,7 +777,7 @@ body.studio-body {
   flex-wrap: wrap;
   gap: 8px;
   font-size: 13px;
-  color: #8c8c8c;
+  color: var(--text-tertiary);
   margin-bottom: 20px;
 }
 
@@ -794,7 +797,7 @@ body.studio-body {
   border-radius: 8px;
   background: var(--bg-page);
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
 }
 
 /* 响应式 */

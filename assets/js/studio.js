@@ -27,10 +27,11 @@ import {
   buildInlineStyledHtml,
   htmlToMarkdown,
 } from './themes.js';
+import { initFontZoom } from './font-zoom.js';
 
 const TEXT_COLORS = [
-  '#191919', '#333333', '#595959', '#8c8c8c', '#07c160', '#059669',
-  '#2563eb', '#0284c7', '#7c3aed', '#c2410c', '#dc2626', '#a17c32',
+  '#433224', '#6b5542', '#927c68', '#7d5233', '#a64928', '#946f2c',
+  '#2e7d52', '#365f8c', '#5b4b8a', '#b8443a', '#332418', '#b46924',
 ];
 
 const SLASH_COMMANDS = [
@@ -137,7 +138,7 @@ function populateCollectionSelect(selected = '') {
 }
 
 function renderThemePicker() {
-  const activeTheme = currentArticle?.theme || siteSettings?.defaultTheme || 'wechat-classic';
+  const activeTheme = currentArticle?.theme || siteSettings?.defaultTheme || 'warm-paper';
   $('themeGrid').innerHTML = ARTICLE_THEMES.map(
     (t) => `
     <button type="button" class="theme-option ${t.id === activeTheme ? 'active' : ''}" data-theme-id="${t.id}">
@@ -312,7 +313,7 @@ function loadArticleIntoEditor(article) {
   commentsCheck.checked = article.allowComments !== false;
 
   editorCanvas.innerHTML = article.contentHtml || '<p><br></p>';
-  editorCanvas.setAttribute('data-theme', article.theme || siteSettings.defaultTheme || 'wechat-classic');
+  editorCanvas.setAttribute('data-theme', article.theme || siteSettings.defaultTheme || 'warm-paper');
 
   const isPub = article.status === 'published';
   $('publishBtn').textContent = isPub ? '更新发布' : '发布文章';
@@ -347,7 +348,7 @@ function createFreshDraft() {
     tags: [],
     coverUrl: '',
     coverPreset: Math.floor(Math.random() * COVER_PRESETS.length),
-    theme: siteSettings.defaultTheme || 'wechat-classic',
+    theme: siteSettings.defaultTheme || 'warm-paper',
     status: 'draft',
     isOriginal: true,
     pinned: false,
@@ -689,11 +690,11 @@ function openPhonePreview() {
   $('phoneMeta').innerHTML = `
     ${art.isOriginal ? '<span class="pill-original">原创</span>' : ''}
     <span>${escapeHtml(art.author || siteSettings.authorName)}</span>
-    <span style="color:#576b95;font-weight:500;">${escapeHtml(siteSettings.siteName)}</span>
+    <span style="color:#7d5233;font-weight:500;">${escapeHtml(siteSettings.siteName)}</span>
     <span>${formatDate(art.publishedAt || new Date().toISOString())}</span>
   `;
   const phoneBody = $('phoneBody');
-  phoneBody.setAttribute('data-theme', art.theme || 'wechat-classic');
+  phoneBody.setAttribute('data-theme', art.theme || 'warm-paper');
   phoneBody.innerHTML = art.contentHtml || '<p>暂无正文内容。</p>';
   $('phonePreviewModal').hidden = false;
 }
@@ -704,7 +705,7 @@ function openSettingsModal() {
   $('setAuthorName').value = siteSettings.authorName || '';
   $('setBio').value = siteSettings.bio || '';
   $('setAvatarText').value = siteSettings.avatarText || '墨';
-  $('setAvatarColor').value = siteSettings.avatarColor || '#07c160';
+  $('setAvatarColor').value = siteSettings.avatarColor || '#7d5233';
   $('setCollections').value = (siteSettings.collections || []).join(', ');
   $('setFooterNote').value = siteSettings.footerNote || '';
   tempAvatarUrl = siteSettings.avatarUrl || '';
@@ -1078,7 +1079,7 @@ function bindEvents() {
         authorName: $('setAuthorName').value.trim() || '作者',
         bio: $('setBio').value.trim(),
         avatarText: $('setAvatarText').value.trim().slice(0, 1) || '墨',
-        avatarColor: $('setAvatarColor').value || '#07c160',
+        avatarColor: $('setAvatarColor').value || '#7d5233',
         avatarUrl: tempAvatarUrl,
         collections: nextCollections.length ? nextCollections : ['随笔与思考'],
         footerNote: $('setFooterNote').value.trim(),
@@ -1135,6 +1136,8 @@ async function loadStudioData() {
 }
 
 async function boot() {
+  initFontZoom();
+  window.addEventListener('inkpress:fontscale', autoGrowTitle);
   if (window.innerWidth <= 960) {
     $('studioSidebar').classList.add('collapsed');
   }
