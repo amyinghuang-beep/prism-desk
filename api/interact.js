@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {
-  getRedisConfig,
+  getActiveStorageInfo,
   getArticleById,
   saveExactArticle,
   isAdminAuthenticated,
@@ -12,8 +12,8 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
 
   try {
-    const redis = getRedisConfig();
-    if (!redis.enabled) return sendJson(res, 503, { error: '尚未配置云端存储' });
+    const storage = getActiveStorageInfo();
+    if (!storage.enabled) return sendJson(res, 503, { error: '尚未配置云端存储' });
 
     const body = await readJsonBody(req);
     const { articleId, action } = body;

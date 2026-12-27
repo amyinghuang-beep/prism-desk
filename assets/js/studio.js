@@ -730,9 +730,9 @@ function openSettingsModal() {
 
   const info = getServerInfo();
   const modeMap = {
-    cloud: '当前运行模式：Vercel 云端存储（Upstash Redis 已连接，访客可全球直连阅读）',
+    cloud: `当前运行模式：云端已同步（${info.storageLabel || '云端存储'}，文章与图片直连国内国外）`,
     'local-file': '当前运行模式：本地开发服务器（数据保存在 .local-data/store.json）',
-    'browser-local': '当前运行模式：浏览器本地存储（部署到 Vercel 并配置 Upstash Redis 后自动升级为云端公开专栏）',
+    'browser-local': '当前运行模式：浏览器本地存储（在 Vercel 环境变量配置阿里云 OSS 或腾讯云 COS 后自动升级为云端专栏）',
   };
   $('storageStatusHint').textContent = modeMap[info.storageMode] || '';
   $('settingsModal').hidden = false;

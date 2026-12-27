@@ -1,4 +1,10 @@
 import crypto from 'node:crypto';
+import {
+  getObjectStorageConfig,
+  getJsonObject,
+  putJsonObject,
+  deleteObject,
+} from './object-storage.js';
 
 export const DEFAULT_SETTINGS = {
   siteName: '三棱镜',
@@ -43,6 +49,36 @@ export function getRedisConfig() {
   return { url, token, enabled: Boolean(url && token) };
 }
 
+export function getActiveStorageInfo() {
+  const obj = getObjectStorageConfig();
+  if (obj.enabled) {
+    return {
+      enabled: true,
+      type: 'object-storage',
+      provider: obj.provider,
+      label: obj.label,
+      mediaUploadEnabled: true,
+    };
+  }
+  const redis = getRedisConfig();
+  if (redis.enabled) {
+    return {
+      enabled: true,
+      type: 'redis',
+      provider: 'upstash-redis',
+      label: 'Upstash Redis',
+      mediaUploadEnabled: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+    };
+  }
+  return {
+    enabled: false,
+    type: 'none',
+    provider: 'browser-local',
+    label: '本地模式',
+    mediaUploadEnabled: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+  };
+}
+
 export async function redisCmd(cmdArray) {
   const { url, token, enabled } = getRedisConfig();
   if (!enabled) throw new Error('REDIS_NOT_CONFIGURED');
@@ -74,9 +110,36 @@ function parseJson(raw, fallback = null) {
   return raw;
 }
 
+// ===== 统一键值层（自动路由至 阿里云 OSS / 腾讯云 COS 或 Upstash Redis） =====
+async function kvGetJson(key, fallback = null) {
+  const info = getActiveStorageInfo();
+  if (info.type === 'object-storage') {
+    return getJsonObject(`data/${key}.json`, fallback);
+  }
+  const raw = await redisCmd(['GET', `inkpress:${key}`]);
+  return parseJson(raw, fallback);
+}
+
+async function kvSetJson(key, value) {
+  const info = getActiveStorageInfo();
+  if (info.type === 'object-storage') {
+    return putJsonObject(`data/${key}.json`, value);
+  }
+  await redisCmd(['SET', `inkpress:${key}`, JSON.stringify(value)]);
+  return true;
+}
+
+async function kvDelete(key) {
+  const info = getActiveStorageInfo();
+  if (info.type === 'object-storage') {
+    return deleteObject(`data/${key}.json`);
+  }
+  await redisCmd(['DEL', `inkpress:${key}`]);
+  return true;
+}
+
 export async function getSettings() {
-  const raw = await redisCmd(['GET', 'inkpress:settings']);
-  const stored = parseJson(raw, null);
+  const stored = await kvGetJson('settings', null);
   return { ...DEFAULT_SETTINGS, ...(stored || {}) };
 }
 
@@ -96,49 +159,53 @@ export async function saveSettingsToStore(nextSettings) {
       ? nextSettings.collections.map((c) => String(c).trim()).filter(Boolean).slice(0, 20)
       : current.collections,
   };
-  await redisCmd(['SET', 'inkpress:settings', JSON.stringify(merged)]);
+  await kvSetJson('settings', merged);
   return merged;
 }
 
 async function ensureSeeded() {
-  const flag = await redisCmd(['GET', 'inkpress:initialized']);
-  if (flag) return;
+  const initialized = await kvGetJson('initialized', null);
+  if (initialized) return;
   const ids = [];
   for (const art of SEED_ARTICLES) {
-    await redisCmd(['SET', `inkpress:article:${art.id}`, JSON.stringify(art)]);
+    await kvSetJson(`articles/${art.id}`, art);
     ids.push(art.id);
   }
-  await redisCmd(['SET', 'inkpress:article_ids', JSON.stringify(ids)]);
-  await redisCmd(['SET', 'inkpress:initialized', '1']);
+  await kvSetJson('article_ids', ids);
+  await kvSetJson('initialized', { v: 1, at: new Date().toISOString() });
 }
 
 export async function listArticles({ includeDrafts = false } = {}) {
   await ensureSeeded();
-  const rawIds = await redisCmd(['GET', 'inkpress:article_ids']);
-  const ids = parseJson(rawIds, []);
+  const ids = (await kvGetJson('article_ids', [])) || [];
   if (!ids.length) return [];
 
-  const keys = ids.map((id) => `inkpress:article:${id}`);
-  const rows = await redisCmd(['MGET', ...keys]);
-  const list = (Array.isArray(rows) ? rows : [])
-    .map((r) => parseJson(r, null))
-    .filter(Boolean)
-    .filter((a) => includeDrafts || a.status === 'published');
+  const info = getActiveStorageInfo();
+  let list = [];
+  if (info.type === 'redis') {
+    const keys = ids.map((id) => `inkpress:articles/${id}`);
+    const rows = await redisCmd(['MGET', ...keys]);
+    list = (Array.isArray(rows) ? rows : []).map((r) => parseJson(r, null)).filter(Boolean);
+  } else {
+    const rows = await Promise.all(ids.map((id) => kvGetJson(`articles/${id}`, null)));
+    list = rows.filter(Boolean);
+  }
 
-  return list.sort((a, b) => {
-    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
-    const ta = new Date(a.publishedAt || a.updatedAt || 0).getTime();
-    const tb = new Date(b.publishedAt || b.updatedAt || 0).getTime();
-    return tb - ta;
-  });
+  return list
+    .filter((a) => includeDrafts || a.status === 'published')
+    .sort((a, b) => {
+      if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+      const ta = new Date(a.publishedAt || a.updatedAt || 0).getTime();
+      const tb = new Date(b.publishedAt || b.updatedAt || 0).getTime();
+      return tb - ta;
+    });
 }
 
 export async function getArticleById(id) {
   await ensureSeeded();
   const safeId = sanitizeId(id);
   if (!safeId) return null;
-  const raw = await redisCmd(['GET', `inkpress:article:${safeId}`]);
-  return parseJson(raw, null);
+  return kvGetJson(`articles/${safeId}`, null);
 }
 
 export async function upsertArticle(input) {
@@ -157,7 +224,7 @@ export async function upsertArticle(input) {
     tags: Array.isArray(input.tags) ? input.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 10) : [],
     coverUrl: String(input.coverUrl || '').slice(0, 1200000),
     coverPreset: Number.isFinite(Number(input.coverPreset)) ? Number(input.coverPreset) : 0,
-    theme: String(input.theme || 'wechat-classic').slice(0, 32),
+    theme: String(input.theme || 'warm-paper').slice(0, 32),
     status,
     isOriginal: input.isOriginal !== false,
     pinned: Boolean(input.pinned),
@@ -171,13 +238,12 @@ export async function upsertArticle(input) {
     publishedAt: status === 'published' ? (existing.publishedAt || now) : (existing.publishedAt || ''),
   };
 
-  await redisCmd(['SET', `inkpress:article:${id}`, JSON.stringify(next)]);
+  await kvSetJson(`articles/${id}`, next);
 
-  const rawIds = await redisCmd(['GET', 'inkpress:article_ids']);
-  const ids = parseJson(rawIds, []);
+  const ids = (await kvGetJson('article_ids', [])) || [];
   if (!ids.includes(id)) {
     ids.unshift(id);
-    await redisCmd(['SET', 'inkpress:article_ids', JSON.stringify(ids)]);
+    await kvSetJson('article_ids', ids);
   }
   return next;
 }
@@ -185,15 +251,14 @@ export async function upsertArticle(input) {
 export async function removeArticle(id) {
   const safeId = sanitizeId(id);
   if (!safeId) return false;
-  await redisCmd(['DEL', `inkpress:article:${safeId}`]);
-  const rawIds = await redisCmd(['GET', 'inkpress:article_ids']);
-  const ids = parseJson(rawIds, []).filter((x) => x !== safeId);
-  await redisCmd(['SET', 'inkpress:article_ids', JSON.stringify(ids)]);
+  await kvDelete(`articles/${safeId}`);
+  const ids = ((await kvGetJson('article_ids', [])) || []).filter((x) => x !== safeId);
+  await kvSetJson('article_ids', ids);
   return true;
 }
 
 export async function saveExactArticle(article) {
-  await redisCmd(['SET', `inkpress:article:${article.id}`, JSON.stringify(article)]);
+  await kvSetJson(`articles/${article.id}`, article);
   return article;
 }
 

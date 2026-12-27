@@ -11,6 +11,7 @@ const LS_LIKED_KEY = 'inkpress_liked_ids_v1';
 let backendMode = null; // 'api' | 'local'
 let serverInfo = {
   storageMode: 'local', // 'cloud' | 'local-file' | 'browser-local'
+  storageLabel: '',
   authRequired: false,
   authenticated: true,
   blobEnabled: false,
@@ -112,6 +113,7 @@ export async function initClient() {
       backendMode = 'api';
       serverInfo = {
         storageMode: data.storageMode,
+        storageLabel: data.storageLabel || '',
         authRequired: Boolean(data.authRequired),
         authenticated: Boolean(data.authenticated),
         blobEnabled: Boolean(data.blobEnabled),
@@ -141,6 +143,7 @@ export async function fetchSettings() {
     const data = await apiFetch('/api/settings');
     serverInfo = {
       storageMode: data.storageMode,
+      storageLabel: data.storageLabel || '',
       authRequired: Boolean(data.authRequired),
       authenticated: Boolean(data.authenticated),
       blobEnabled: Boolean(data.blobEnabled),

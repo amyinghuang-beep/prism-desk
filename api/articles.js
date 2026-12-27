@@ -1,5 +1,5 @@
 import {
-  getRedisConfig,
+  getActiveStorageInfo,
   listArticles,
   getArticleById,
   upsertArticle,
@@ -11,9 +11,9 @@ import {
 
 export default async function handler(req, res) {
   try {
-    const redis = getRedisConfig();
-    if (!redis.enabled) {
-      return sendJson(res, 503, { error: '尚未配置 Upstash Redis，请使用本地模式或连接云端数据库' });
+    const storage = getActiveStorageInfo();
+    if (!storage.enabled) {
+      return sendJson(res, 503, { error: '尚未配置云端存储，请配置阿里云 OSS / 腾讯云 COS 环境变量' });
     }
 
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);

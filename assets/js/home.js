@@ -23,7 +23,7 @@ function renderProfile() {
   const info = getServerInfo();
   const badge = document.getElementById('modeBadge');
   if (info.storageMode === 'cloud') {
-    badge.textContent = '云端已同步';
+    badge.textContent = info.storageLabel ? `${info.storageLabel} 已同步` : '云端已同步';
     badge.className = 'pill pill-green';
   } else if (info.storageMode === 'local-file') {
     badge.textContent = '本地预览模式';

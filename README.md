@@ -51,12 +51,32 @@ git push -u origin main
 1. 登录 [Vercel Dashboard](https://vercel.com/new)，点击 **Import Git Repository** 选择 `prism-desk`。
 2. **Framework Preset** 选 `Other`（默认即可，无需构建命令），点击 **Deploy**。
 
-### 第 3 步：连接云端数据库与设置后台密码
-1. 在 Vercel 项目页打开 **Storage**（或 **Integrations / Marketplace**）→ 添加 **Upstash Redis**（免费额度对个人写作非常充裕），连接到当前项目。Vercel 会自动写入 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN`。
-2. 打开项目 **Settings → Environment Variables**，新增管理员密码：
-   - Key: `ADMIN_PASSWORD`
-   - Value: 你自己设定的强密码（用于保护 `/studio` 创作后台，访客无需密码即可阅读公开文章）
-3. *（可选）* 如果打算在文章里放大量高清大图，也可以在 Vercel Storage 中顺手创建一个 **Blob** 存储（会自动写入 `BLOB_READ_WRITE_TOKEN`），系统会自动将上传的图片存入 Vercel Blob CDN；不配置也完全可用（会自动压缩图片并安全保存）。
-4. 在 Vercel 的 **Deployments** 页面点击一次 **Redeploy** 让环境变量生效。
+### 第 3 步：连接国产云存储（阿里云 OSS 或 腾讯云 COS，推荐香港/新加坡免备案节点）
+
+文章 JSON 与图片全部存入同一个对象存储桶（**完全不需要付费数据库或 Vercel Blob**，国内国外直连，成本低至每年几元人民币）。Bucket 保持默认的 **「私有」** 即可（`/api/media` 会自动为图片签发 1 小时直链，不消耗 Vercel 图片流量）。
+
+在 Vercel 项目 **Settings → Environment Variables** 添加以下环境变量：
+
+#### 方案 A：阿里云 OSS（香港 `oss-cn-hongkong` 或新加坡 `oss-ap-southeast-1`）
+| Key | 示例值 | 说明 |
+|---|---|---|
+| `OSS_BUCKET` | `my-prism-desk` | 你的 OSS Bucket 名称 |
+| `OSS_REGION` | `oss-cn-hongkong` | 香港填 `oss-cn-hongkong`，新加坡填 `oss-ap-southeast-1` |
+| `OSS_ACCESS_KEY_ID` | `LTAI5t...` | RAM 子账号 AccessKey ID（仅授该 Bucket 读写权限） |
+| `OSS_ACCESS_KEY_SECRET` | `...` | RAM 子账号 AccessKey Secret |
+| `ADMIN_PASSWORD` | `你的后台密码` | 保护 `/studio` 创作后台 |
+
+#### 方案 B：腾讯云 COS（香港 `ap-hongkong` 或新加坡 `ap-singapore`）
+| Key | 示例值 | 说明 |
+|---|---|---|
+| `COS_BUCKET` | `prism-desk-125xxxxxxx` | 你的 COS 存储桶名称（带末尾 AppID） |
+| `COS_REGION` | `ap-hongkong` | 香港填 `ap-hongkong`，新加坡填 `ap-singapore` |
+| `COS_SECRET_ID` | `AKID...` | 腾讯云子账号 SecretId |
+| `COS_SECRET_KEY` | `...` | 腾讯云子账号 SecretKey |
+| `ADMIN_PASSWORD` | `你的后台密码` | 保护 `/studio` 创作后台 |
+
+> *可选*：如果你给 Bucket 绑定了自己的免备案自定义域名，可再加 `OSS_PUBLIC_DOMAIN=https://img.你的域名.com`（或 `COS_PUBLIC_DOMAIN`）。同时仍兼容 Upstash Redis。
+
+填完环境变量后，在 Vercel 的 **Deployments** 页面点击一次 **Redeploy** 即可正式切换为云端模式。
 
 > **小提示（给国内朋友看文章）**：Vercel 默认的 `*.vercel.app` 域名在国内有时访问不稳定。如果希望国内朋友也能顺畅直连阅读，在 Vercel 项目 **Settings → Domains** 里绑定一个自己的自定义域名即可大幅提升可访问性。

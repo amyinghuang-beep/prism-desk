@@ -1,5 +1,5 @@
 import {
-  getRedisConfig,
+  getActiveStorageInfo,
   getSettings,
   saveSettingsToStore,
   isAuthRequired,
@@ -11,34 +11,37 @@ import {
 
 export default async function handler(req, res) {
   try {
-    const redis = getRedisConfig();
+    const storage = getActiveStorageInfo();
     const authRequired = isAuthRequired();
     const authenticated = isAdminAuthenticated(req);
-    const blobEnabled = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
     if (req.method === 'GET') {
-      if (!redis.enabled) {
+      if (!storage.enabled) {
         return sendJson(res, 200, {
           storageMode: 'browser-local',
+          storageProvider: 'browser-local',
+          storageLabel: '本地模式',
           authRequired: false,
           authenticated: true,
-          blobEnabled: false,
+          blobEnabled: storage.mediaUploadEnabled,
           settings: DEFAULT_SETTINGS,
         });
       }
       const settings = await getSettings();
       return sendJson(res, 200, {
         storageMode: 'cloud',
+        storageProvider: storage.provider,
+        storageLabel: storage.label,
         authRequired,
         authenticated,
-        blobEnabled,
+        blobEnabled: storage.mediaUploadEnabled,
         settings,
       });
     }
 
     if (req.method === 'POST') {
-      if (!redis.enabled) {
-        return sendJson(res, 503, { error: '尚未连接 Upstash Redis 云端存储' });
+      if (!storage.enabled) {
+        return sendJson(res, 503, { error: '尚未配置云端存储（阿里云 OSS / 腾讯云 COS 或 Redis）' });
       }
       if (!authenticated) {
         return sendJson(res, 401, { error: '请先登录创作后台' });
