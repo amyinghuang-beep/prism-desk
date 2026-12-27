@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   avatarUrl: '',
   defaultTheme: 'warm-paper',
   footerNote: '三棱镜 · 认知公式化 · 决策诗歌化 · 执行格式化',
-  collections: ['认知公式化', '决策诗歌化', '执行格式化'],
+  collections: [],
 };
 
 export const DEMO_ARTICLES = [

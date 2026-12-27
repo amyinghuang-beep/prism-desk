@@ -15,8 +15,18 @@ export const DEFAULT_SETTINGS = {
   avatarUrl: '',
   defaultTheme: 'warm-paper',
   footerNote: '三棱镜 · 认知公式化 · 决策诗歌化 · 执行格式化',
-  collections: ['认知公式化', '决策诗歌化', '执行格式化'],
+  collections: [],
 };
+
+const SEED_NOTES = [
+  {
+    id: 'note-welcome-1',
+    content: '四面体是决策的地方，三棱镜是把复杂世界拆开、看见所有光谱颜色的地方。日常零散的念头，先落在这里。',
+    tag: '闪念',
+    pinned: true,
+    createdAt: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
+  },
+];
 
 const SEED_ARTICLES = [
   {
@@ -260,6 +270,59 @@ export async function removeArticle(id) {
 export async function saveExactArticle(article) {
   await kvSetJson(`articles/${article.id}`, article);
   return article;
+}
+
+// ===== 碎片化小 Note（碎念） =====
+function sortNotes(list) {
+  return [...list].sort((a, b) => {
+    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+  });
+}
+
+export async function listNotes() {
+  const stored = await kvGetJson('notes', null);
+  if (Array.isArray(stored)) return sortNotes(stored);
+  await kvSetJson('notes', SEED_NOTES);
+  return sortNotes(SEED_NOTES);
+}
+
+export async function createNote({ content, tag = '' }) {
+  const notes = await listNotes();
+  const note = {
+    id: `note-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
+    content: String(content || '').trim().slice(0, 1000),
+    tag: String(tag || '').trim().slice(0, 20),
+    pinned: false,
+    createdAt: new Date().toISOString(),
+  };
+  const next = sortNotes([note, ...notes]).slice(0, 500);
+  await kvSetJson('notes', next);
+  return { note, notes: next };
+}
+
+export async function updateNote(id, patch = {}) {
+  const safeId = sanitizeId(id);
+  const notes = await listNotes();
+  const next = notes.map((n) => {
+    if (n.id !== safeId) return n;
+    return {
+      ...n,
+      content: patch.content !== undefined ? String(patch.content).trim().slice(0, 1000) : n.content,
+      tag: patch.tag !== undefined ? String(patch.tag).trim().slice(0, 20) : n.tag,
+      pinned: patch.togglePin ? !n.pinned : n.pinned,
+    };
+  });
+  const sorted = sortNotes(next);
+  await kvSetJson('notes', sorted);
+  return sorted;
+}
+
+export async function removeNote(id) {
+  const safeId = sanitizeId(id);
+  const notes = (await listNotes()).filter((n) => n.id !== safeId);
+  await kvSetJson('notes', notes);
+  return sortNotes(notes);
 }
 
 export function sanitizeId(raw) {

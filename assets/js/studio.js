@@ -6,6 +6,7 @@ import {
   deleteArticle,
   interactArticle,
   uploadImage,
+  resolveLocalImagePath,
   loginAdmin,
   logoutAdmin,
   getServerInfo,
@@ -81,7 +82,6 @@ const $ = (id) => document.getElementById(id);
 const editorCanvas = $('editorCanvas');
 const titleInput = $('articleTitleInput');
 const authorInput = $('articleAuthorInput');
-const collectionSelect = $('articleCollectionSelect');
 const tagsInput = $('articleTagsInput');
 const originalCheck = $('articleOriginalCheck');
 const summaryInput = $('articleSummaryInput');
@@ -146,12 +146,6 @@ function insertHtmlAtCaret(html) {
   markDirty();
 }
 
-function populateCollectionSelect(selected = '') {
-  const all = new Set([...(siteSettings.collections || []), selected].filter(Boolean));
-  collectionSelect.innerHTML = `<option value="">未选择合集</option>` +
-    [...all].map((c) => `<option value="${escapeHtml(c)}" ${c === selected ? 'selected' : ''}># ${escapeHtml(c)}</option>`).join('');
-}
-
 function renderThemePicker() {
   const activeTheme = currentArticle?.theme || siteSettings?.defaultTheme || 'warm-paper';
   $('themeGrid').innerHTML = ARTICLE_THEMES.map(
@@ -183,11 +177,17 @@ function updateCoverPreview() {
     {
       ...currentArticle,
       title: titleInput.value.trim() || '未命名文章',
-      collection: collectionSelect.value || siteSettings.siteName,
+      collection: siteSettings.siteName,
     },
     siteSettings.siteName
   );
   $('coverPreviewImg').src = preview;
+  const urlInput = $('coverUrlInput');
+  if (urlInput && document.activeElement !== urlInput) {
+    urlInput.value = currentArticle.coverUrl && !currentArticle.coverUrl.startsWith('data:')
+      ? currentArticle.coverUrl
+      : '';
+  }
 }
 
 function renderStudioComments() {
@@ -319,7 +319,6 @@ function loadArticleIntoEditor(article) {
   titleInput.value = article.title || '';
   autoGrowTitle();
   authorInput.value = article.author || siteSettings.authorName || '';
-  populateCollectionSelect(article.collection || '');
   tagsInput.value = (article.tags || []).join(', ');
   originalCheck.checked = article.isOriginal !== false;
   summaryInput.value = article.summary || '';
@@ -359,7 +358,7 @@ function createFreshDraft() {
     title: '',
     summary: '',
     author: siteSettings.authorName || '',
-    collection: siteSettings.collections?.[0] || '',
+    collection: '',
     tags: [],
     coverUrl: '',
     coverPreset: Math.floor(Math.random() * COVER_PRESETS.length),
@@ -393,7 +392,7 @@ function collectArticlePayload(overrideStatus = null) {
     ...currentArticle,
     title: titleInput.value.trim(),
     author: authorInput.value.trim() || siteSettings.authorName,
-    collection: collectionSelect.value,
+    collection: '',
     tags,
     isOriginal: originalCheck.checked,
     summary: summaryInput.value.trim(),
@@ -918,7 +917,6 @@ function openSettingsModal() {
   $('setBio').value = siteSettings.bio || '';
   $('setAvatarText').value = siteSettings.avatarText || '△';
   $('setAvatarColor').value = siteSettings.avatarColor || '#7d5233';
-  $('setCollections').value = (siteSettings.collections || []).join(', ');
   $('setFooterNote').value = siteSettings.footerNote || '';
   tempAvatarUrl = siteSettings.avatarUrl || '';
 
@@ -1017,7 +1015,7 @@ function bindEvents() {
       editorCanvas.focus();
     }
   });
-  [authorInput, collectionSelect, tagsInput, originalCheck, pinnedCheck, commentsCheck].forEach((el) => {
+  [authorInput, tagsInput, originalCheck, pinnedCheck, commentsCheck].forEach((el) => {
     el.addEventListener('input', () => {
       updateCoverPreview();
       markDirty();
@@ -1041,14 +1039,112 @@ function bindEvents() {
     showToast('已从正文自动提取摘要', 'success', 1500);
   });
 
-  // 封面管理
-  $('usePrismCoverBtn').addEventListener('click', () => {
+  // 封面管理（支持上传、拖入、直接 ⌘V 粘贴图片、以及粘贴图片网址/路径）
+  const applyCoverFile = async (file) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    showToast('正在上传并设置封面…', 'info', 1400);
+    try {
+      const { dataUrl } = await compressImageFile(file, 1410, 0.86);
+      currentArticle.coverUrl = await uploadImage(dataUrl, file.name || 'cover.jpg');
+      updateCoverPreview();
+      markDirty();
+      showToast('封面图已更新', 'success', 1600);
+    } catch (err) {
+      showToast(err.message || '封面上传失败', 'error');
+    }
+  };
+
+  const applyCoverUrlOrPath = async (raw) => {
     if (!currentArticle) return;
-    currentArticle.coverUrl = '/icons/prism-cover.png';
-    updateCoverPreview();
-    markDirty();
-    showToast('已设为三棱镜专属封面', 'success', 1600);
+    const val = String(raw || '').trim().replace(/^["']|["']$/g, '');
+    if (!val) return;
+
+    // 1. 网络链接 / 站内路径 / data URL
+    if (/^(https?:\/\/|\/icons\/|\/api\/|data:image\/)/i.test(val)) {
+      currentArticle.coverUrl = val;
+      updateCoverPreview();
+      markDirty();
+      showToast('封面链接已应用', 'success', 1600);
+      return;
+    }
+
+    // 2. 本机文件路径（/Users/... 或 file://...）
+    if (/^(file:\/\/|\/Users\/|\/Volumes\/|\/tmp\/|[A-Za-z]:\\)/i.test(val)) {
+      try {
+        const localDataUrl = await resolveLocalImagePath(val);
+        if (localDataUrl) {
+          currentArticle.coverUrl = await uploadImage(localDataUrl, 'cover.png');
+          updateCoverPreview();
+          markDirty();
+          showToast('已自动载入本地封面图片', 'success', 1800);
+          return;
+        }
+      } catch (err) {
+        showToast(err.message || '本地路径读取失败', 'error');
+        return;
+      }
+      // 线上浏览器安全机制禁止读取本机磁盘路径：给出最直接的“复制图片 -> ⌘V”引导
+      showToast('线上网页无法直接读本地磁盘路径，请在原图右键点「复制图片」，然后在这里直接 ⌘V 粘贴（或拖入图片）！', 'info', 4800);
+      return;
+    }
+
+    showToast('请输入有效的图片网址，或直接复制图片后在此按 ⌘V 粘贴', 'error', 2600);
+  };
+
+  const handleCoverPasteEvent = (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItem = items.find((it) => it.type.startsWith('image/'));
+    if (imgItem) {
+      e.preventDefault();
+      applyCoverFile(imgItem.getAsFile());
+      return;
+    }
+    const text = (e.clipboardData?.getData('text/plain') || '').trim();
+    if (text && e.currentTarget === $('coverDropZone')) {
+      e.preventDefault();
+      $('coverUrlInput').value = text;
+      applyCoverUrlOrPath(text);
+    }
+  };
+
+  const coverDropZone = $('coverDropZone');
+  const coverUrlInput = $('coverUrlInput');
+
+  coverDropZone.addEventListener('paste', handleCoverPasteEvent);
+  coverUrlInput.addEventListener('paste', (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItem = items.find((it) => it.type.startsWith('image/'));
+    if (imgItem) {
+      e.preventDefault();
+      applyCoverFile(imgItem.getAsFile());
+      return;
+    }
+    // 粘贴纯文本网址/路径后自动尝试应用
+    setTimeout(() => {
+      if (coverUrlInput.value.trim()) applyCoverUrlOrPath(coverUrlInput.value);
+    }, 30);
   });
+
+  $('applyCoverUrlBtn').addEventListener('click', () => applyCoverUrlOrPath(coverUrlInput.value));
+  coverUrlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyCoverUrlOrPath(coverUrlInput.value);
+    }
+  });
+
+  coverDropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    coverDropZone.classList.add('drag-over');
+  });
+  coverDropZone.addEventListener('dragleave', () => coverDropZone.classList.remove('drag-over'));
+  coverDropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    coverDropZone.classList.remove('drag-over');
+    const file = Array.from(e.dataTransfer?.files || []).find((f) => f.type.startsWith('image/'));
+    if (file) applyCoverFile(file);
+  });
+
   $('genCoverBtn').addEventListener('click', () => {
     if (!currentArticle) return;
     currentArticle.coverUrl = '';
@@ -1059,6 +1155,7 @@ function bindEvents() {
   $('clearCoverBtn').addEventListener('click', () => {
     if (!currentArticle) return;
     currentArticle.coverUrl = '';
+    coverUrlInput.value = '';
     updateCoverPreview();
     markDirty();
   });
@@ -1066,16 +1163,7 @@ function bindEvents() {
   $('coverImageInput').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
-    try {
-      const { dataUrl } = await compressImageFile(file, 1200, 0.85);
-      currentArticle.coverUrl = await uploadImage(dataUrl, file.name);
-      updateCoverPreview();
-      markDirty();
-      showToast('封面图已更新', 'success', 1600);
-    } catch (err) {
-      showToast(err.message || '封面上传失败', 'error');
-    }
+    if (file) await applyCoverFile(file);
   });
 
   // 格式化工具栏
@@ -1419,10 +1507,6 @@ function bindEvents() {
   });
 
   $('saveSettingsBtn').addEventListener('click', async () => {
-    const nextCollections = $('setCollections')
-      .value.split(/[,，]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
     try {
       siteSettings = await saveSettings({
         siteName: $('setSiteName').value.trim() || '三棱镜',
@@ -1431,10 +1515,9 @@ function bindEvents() {
         avatarText: $('setAvatarText').value.trim().slice(0, 1) || '△',
         avatarColor: $('setAvatarColor').value || '#7d5233',
         avatarUrl: tempAvatarUrl,
-        collections: nextCollections.length ? nextCollections : ['认知公式化', '决策诗歌化', '执行格式化'],
+        collections: [],
         footerNote: $('setFooterNote').value.trim(),
       });
-      populateCollectionSelect(collectionSelect.value);
       updateCoverPreview();
       $('settingsModal').hidden = true;
       showToast('专栏设置已保存', 'success');

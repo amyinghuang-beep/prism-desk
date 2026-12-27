@@ -269,19 +269,6 @@ function renderArticle() {
         : ''
     }
 
-    ${
-      art.collection
-        ? `
-      <a class="collection-banner" href="/?collection=${encodeURIComponent(art.collection)}">
-        <div>
-          <span class="collection-banner-label">收录于合集</span>
-          <span class="collection-banner-name"># ${escapeHtml(art.collection)}</span>
-        </div>
-        <span style="color:var(--text-tertiary);font-size:13px;">查看全部 →</span>
-      </a>`
-        : ''
-    }
-
     <div class="article-copyright">${escapeHtml(siteSettings.footerNote || '')}</div>
 
     <div class="interact-bar">

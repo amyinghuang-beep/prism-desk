@@ -4,6 +4,7 @@ InkPress 本地预览与开发服务器（零第三方依赖，直接用 macOS �
 提供静态资源 + 完整模拟 Vercel /api/* 接口，数据保存在 .local-data/store.json。
 """
 
+import base64
 import json
 import mimetypes
 import os
@@ -28,12 +29,25 @@ DEFAULT_SETTINGS = {
     "avatarUrl": "",
     "defaultTheme": "warm-paper",
     "footerNote": "三棱镜 · 认知公式化 · 决策诗歌化 · 执行格式化",
-    "collections": ["认知公式化", "决策诗歌化", "执行格式化"],
+    "collections": [],
 }
 
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def default_notes():
+    t0 = datetime.fromtimestamp(time.time() - 2700, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    return [
+        {
+            "id": "note-welcome-1",
+            "content": "四面体是决策的地方，三棱镜是把复杂世界拆开、看见所有光谱颜色的地方。日常零散的念头，先落在这里。",
+            "tag": "闪念",
+            "pinned": True,
+            "createdAt": t0,
+        }
+    ]
 
 
 def initial_store():
@@ -43,6 +57,7 @@ def initial_store():
     t4 = datetime.fromtimestamp(time.time() - 3600 * 96, tz=timezone.utc).isoformat().replace("+00:00", "Z")
     return {
         "settings": dict(DEFAULT_SETTINGS),
+        "notes": default_notes(),
         "articles": [
             {
                 "id": "anying-manifesto",
@@ -202,6 +217,16 @@ class InkPressHandler(BaseHTTPRequestHandler):
         if path == "/api/auth":
             return self.send_json(200, {"authRequired": False, "authenticated": True})
 
+        if path == "/api/notes":
+            store = load_store()
+            notes = store.get("notes")
+            if not isinstance(notes, list):
+                notes = default_notes()
+                store["notes"] = notes
+                save_store(store)
+            notes.sort(key=lambda n: (bool(n.get("pinned")), n.get("createdAt") or ""), reverse=True)
+            return self.send_json(200, {"notes": notes})
+
         if path == "/api/articles":
             store = load_store()
             art_id = (qs.get("id") or [""])[0]
@@ -256,6 +281,51 @@ class InkPressHandler(BaseHTTPRequestHandler):
         path = parsed.path
         body = self.read_json()
 
+        if path == "/api/local-image":
+            raw_path = str(body.get("path") or "").strip().strip('"').strip("'")
+            if raw_path.startswith("file://"):
+                raw_path = raw_path[7:]
+            target = Path(raw_path).expanduser()
+            if not target.exists() or not target.is_file():
+                return self.send_json(404, {"error": "找不到该本地图片文件"})
+            ctype, _ = mimetypes.guess_type(str(target))
+            if not ctype or not ctype.startswith("image/"):
+                return self.send_json(400, {"error": "该路径不是图片文件"})
+            if target.stat().st_size > 15 * 1024 * 1024:
+                return self.send_json(400, {"error": "图片超过 15MB"})
+            b64 = base64.b64encode(target.read_bytes()).decode("ascii")
+            return self.send_json(200, {"ok": True, "dataUrl": f"data:{ctype};base64,{b64}"})
+
+        if path == "/api/notes":
+            store = load_store()
+            notes = store.setdefault("notes", default_notes())
+            if body.get("action") == "toggle_pin" and body.get("id"):
+                for n in notes:
+                    if n["id"] == body["id"]:
+                        n["pinned"] = not n.get("pinned", False)
+            elif body.get("id"):
+                for n in notes:
+                    if n["id"] == body["id"]:
+                        if "content" in body:
+                            n["content"] = str(body["content"]).strip()[:1000]
+                        if "tag" in body:
+                            n["tag"] = str(body["tag"]).strip()[:20]
+            else:
+                content = str(body.get("content") or "").strip()[:1000]
+                if not content:
+                    return self.send_json(400, {"error": "想法内容不能为空"})
+                note = {
+                    "id": f"note-{int(time.time())}-{secrets.token_hex(2)}",
+                    "content": content,
+                    "tag": str(body.get("tag") or "").strip()[:20],
+                    "pinned": False,
+                    "createdAt": now_iso(),
+                }
+                notes.insert(0, note)
+            notes.sort(key=lambda n: (bool(n.get("pinned")), n.get("createdAt") or ""), reverse=True)
+            save_store(store)
+            return self.send_json(200, {"ok": True, "notes": notes})
+
         if path == "/api/auth":
             return self.send_json(200, {"ok": True})
 
@@ -264,6 +334,16 @@ class InkPressHandler(BaseHTTPRequestHandler):
             store["settings"].update(body.get("settings") or {})
             save_store(store)
             return self.send_json(200, {"ok": True, "settings": store["settings"]})
+
+        if path == "/api/notes":
+            store = load_store()
+            notes = store.get("notes")
+            if not isinstance(notes, list):
+                notes = default_notes()
+                store["notes"] = notes
+                save_store(store)
+            notes.sort(key=lambda n: (bool(n.get("pinned")), n.get("createdAt") or ""), reverse=True)
+            return self.send_json(200, {"notes": notes})
 
         if path == "/api/articles":
             store = load_store()
@@ -335,6 +415,13 @@ class InkPressHandler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         parsed = urlparse(self.path)
         qs = parse_qs(parsed.query)
+        if parsed.path == "/api/notes":
+            note_id = (qs.get("id") or [""])[0]
+            store = load_store()
+            notes = [n for n in store.get("notes", []) if n["id"] != note_id]
+            store["notes"] = notes
+            save_store(store)
+            return self.send_json(200, {"ok": True, "notes": notes})
         if parsed.path == "/api/articles":
             art_id = (qs.get("id") or [""])[0]
             store = load_store()

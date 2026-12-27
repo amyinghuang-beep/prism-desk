@@ -199,8 +199,7 @@
 
         <div class="meta-edit-row">
           <input type="text" id="articleAuthorInput" class="inline-meta-input" style="width:120px;" placeholder="作者名称" />
-          <select id="articleCollectionSelect" class="inline-meta-input" style="min-width:130px;"></select>
-          <input type="text" id="articleTagsInput" class="inline-meta-input" style="flex:1;min-width:140px;" placeholder="标签（用逗号隔开，如：随笔, 读书）" />
+          <input type="text" id="articleTagsInput" class="inline-meta-input" style="flex:1;min-width:160px;" placeholder="标签（选填，用逗号隔开）" />
           <label class="inline-checkbox">
             <input type="checkbox" id="articleOriginalCheck" checked />
             <span>声明原创</span>
@@ -225,13 +224,21 @@
 
         <div class="cover-summary-grid">
           <div>
-            <label class="form-label">文章封面（2.35:1 头条比例）</label>
-            <div class="cover-preview-box">
+            <label class="form-label">文章封面（2.35:1 · 支持拖入或直接 ⌘V 粘贴图片）</label>
+            <div class="cover-preview-box" id="coverDropZone" tabindex="0" title="点击后按 ⌘V 直接粘贴剪贴板图片，或拖入图片文件">
               <img id="coverPreviewImg" src="" alt="封面预览" />
+            </div>
+            <div class="cover-url-row">
+              <input
+                type="text"
+                id="coverUrlInput"
+                class="form-input cover-url-input"
+                placeholder="⌘V 粘贴图片，或粘贴图片网址 / 路径…"
+              />
+              <button type="button" class="btn btn-sm" id="applyCoverUrlBtn">应用</button>
             </div>
             <div class="cover-actions">
               <button type="button" class="btn btn-sm" id="uploadCoverBtn">上传封面</button>
-              <button type="button" class="btn btn-sm" id="usePrismCoverBtn">使用三棱镜封面</button>
               <button type="button" class="btn btn-sm" id="genCoverBtn">换一张智能封面</button>
               <button type="button" class="btn btn-sm btn-ghost" id="clearCoverBtn">清除</button>
             </div>
@@ -352,10 +359,6 @@
             <button type="button" class="btn btn-sm" id="uploadAvatarBtn">上传头像</button>
             <button type="button" class="btn btn-sm btn-ghost" id="clearAvatarBtn">恢复三棱镜 Logo</button>
           </div>
-        </div>
-        <div class="form-field">
-          <label class="form-label">专栏合集列表（用中文或英文逗号分隔）</label>
-          <input type="text" class="form-input" id="setCollections" placeholder="例如：认知公式化, 决策诗歌化, 执行格式化" />
         </div>
         <div class="form-field">
           <label class="form-label">文末版权/署名声明</label>

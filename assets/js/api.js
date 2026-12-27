@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, DEMO_ARTICLES } from './demo-data.js';
 import { generateCoverDataUrl } from './themes.js';
 
 const LS_ARTICLES_KEY = 'inkpress_articles_v1';
+const LS_NOTES_KEY = 'inkpress_notes_v1';
 const LS_SETTINGS_KEY = 'inkpress_settings_v1';
 const LS_LIKED_KEY = 'inkpress_liked_ids_v1';
 
@@ -65,6 +66,31 @@ function readLocalArticles() {
 
 function writeLocalArticles(list) {
   localStorage.setItem(LS_ARTICLES_KEY, JSON.stringify(list));
+}
+
+function readLocalNotes() {
+  try {
+    const raw = localStorage.getItem(LS_NOTES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  const seeded = [
+    {
+      id: 'note-welcome-1',
+      content: '四面体是决策的地方，三棱镜是把复杂世界拆开、看见所有光谱颜色的地方。日常零散的念头，先落在这里。',
+      tag: '闪念',
+      pinned: true,
+      createdAt: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
+    },
+  ];
+  localStorage.setItem(LS_NOTES_KEY, JSON.stringify(seeded));
+  return seeded;
+}
+
+function writeLocalNotes(list) {
+  localStorage.setItem(LS_NOTES_KEY, JSON.stringify(list));
 }
 
 export function getLikedSet() {
@@ -313,6 +339,80 @@ export async function uploadImage(dataUrl, filename = 'image.jpg') {
     }
   }
   return dataUrl;
+}
+
+export async function resolveLocalImagePath(localPath) {
+  await initClient();
+  if (backendMode === 'api' && serverInfo.storageMode === 'local-file') {
+    const data = await apiFetch('/api/local-image', {
+      method: 'POST',
+      body: JSON.stringify({ path: localPath }),
+    });
+    return data.dataUrl;
+  }
+  return null;
+}
+
+export async function fetchNotes() {
+  await initClient();
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/notes');
+    return data.notes || [];
+  }
+  return readLocalNotes().sort((a, b) => {
+    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+  });
+}
+
+export async function addNote({ content, tag = '' }) {
+  await initClient();
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/notes', {
+      method: 'POST',
+      body: JSON.stringify({ content, tag }),
+    });
+    return data.notes || [];
+  }
+  const list = readLocalNotes();
+  list.unshift({
+    id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+    content: String(content || '').trim().slice(0, 1000),
+    tag: String(tag || '').trim().slice(0, 20),
+    pinned: false,
+    createdAt: new Date().toISOString(),
+  });
+  writeLocalNotes(list);
+  return list;
+}
+
+export async function togglePinNote(id) {
+  await initClient();
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/notes', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'toggle_pin', id }),
+    });
+    return data.notes || [];
+  }
+  const list = readLocalNotes().map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n));
+  list.sort((a, b) => {
+    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+  });
+  writeLocalNotes(list);
+  return list;
+}
+
+export async function deleteNote(id) {
+  await initClient();
+  if (backendMode === 'api') {
+    const data = await apiFetch(`/api/notes?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return data.notes || [];
+  }
+  const list = readLocalNotes().filter((n) => n.id !== id);
+  writeLocalNotes(list);
+  return list;
 }
 
 export function resolveCoverUrl(article, siteName = '', variant = 'wide') {
