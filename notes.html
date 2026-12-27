@@ -2,7 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF8F1" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>写碎念 · 三棱镜</title>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="三棱镜" />
@@ -19,13 +21,13 @@
     <div class="site-header-inner site-header-wide">
       <a href="/" class="brand-link">
         <span class="brand-avatar"><img src="/icons/logo.svg" alt="三棱镜" /></span>
-        <span id="notesSiteName">三棱镜</span>
-        <span class="pill pill-gray" style="font-weight:500;">碎念工作台</span>
+        <span id="notesSiteName" style="white-space:nowrap;">三棱镜</span>
+        <span class="pill pill-gray notes-header-badge" style="font-weight:500;">碎念工作台</span>
       </a>
-      <div class="header-actions">
-        <a href="/" class="btn btn-sm btn-ghost">← 返回首页</a>
+      <div class="header-actions" style="flex-shrink:0;">
+        <a href="/" class="btn btn-sm btn-ghost">首页</a>
         <a href="/studio.html" class="btn btn-sm">写长文</a>
-        <button type="button" class="btn btn-sm btn-ghost" id="notesLogoutBtn" hidden>退出登录</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="notesLogoutBtn" hidden>退出</button>
       </div>
     </div>
   </header>

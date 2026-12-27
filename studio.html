@@ -2,7 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF8F1" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>创作后台 · 三棱镜</title>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="三棱镜" />
@@ -43,17 +45,18 @@
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="btn btn-sm" id="phonePreviewBtn">手机预览</button>
+      <button type="button" class="btn btn-sm desktop-preview-btn" id="phonePreviewBtn">手机预览</button>
       <div class="dropdown-wrap">
-        <button type="button" class="btn btn-sm" id="moreActionsBtn">导出 ▾</button>
+        <button type="button" class="btn btn-sm" id="moreActionsBtn"><span class="desktop-more-label">导出 ▾</span><span class="mobile-more-label">···</span></button>
         <div class="dropdown-menu" id="moreActionsMenu" hidden>
           <button type="button" class="dropdown-item" id="copyWechatHtmlBtn">复制带排版样式图文</button>
           <button type="button" class="dropdown-item" id="exportMarkdownBtn">下载 Markdown 备份</button>
           <button type="button" class="dropdown-item" id="viewLiveArticleBtn">打开文章阅读页</button>
+          <a href="/notes.html" class="dropdown-item">切换到写碎念</a>
         </div>
       </div>
-      <button type="button" class="btn btn-sm" id="saveDraftBtn">保存草稿</button>
-      <button type="button" class="btn btn-primary btn-sm" id="publishBtn">发布文章</button>
+      <button type="button" class="btn btn-sm" id="saveDraftBtn">存草稿</button>
+      <button type="button" class="btn btn-primary btn-sm" id="publishBtn">发布</button>
     </div>
   </header>
 
@@ -163,6 +166,7 @@
 
   <!-- 主工作区 -->
   <div class="studio-workspace">
+    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
     <!-- 左侧图文列表与草稿箱 -->
     <aside class="studio-sidebar" id="studioSidebar">
       <div class="sidebar-top">

@@ -51,6 +51,10 @@ function renderProfile() {
   document.getElementById('statArticles').textContent = allArticles.length;
   document.getElementById('statNotes').textContent = allNotes.length;
   document.getElementById('statViews').textContent = totalViews;
+  const ma = document.getElementById('mtabArticlesCount');
+  const mn = document.getElementById('mtabNotesCount');
+  if (ma) ma.textContent = allArticles.length;
+  if (mn) mn.textContent = allNotes.length;
   document.getElementById('footerText').textContent = `${siteSettings.siteName} · ${siteSettings.footerNote || '自由写作，长期留存'}`;
 }
 
@@ -221,8 +225,46 @@ async function boot() {
 
   document.getElementById('searchInput').addEventListener('input', (e) => {
     searchQuery = e.target.value;
+    const mInp = document.getElementById('mobileSearchInput');
+    if (mInp && mInp.value !== searchQuery) mInp.value = searchQuery;
     renderArticles();
     renderNotes();
+  });
+
+  // iPhone 手机端搜索展开条
+  const mobileSearchBar = document.getElementById('mobileSearchBar');
+  const mobileSearchInput = document.getElementById('mobileSearchInput');
+  document.getElementById('mobileSearchToggle')?.addEventListener('click', () => {
+    mobileSearchBar.hidden = !mobileSearchBar.hidden;
+    if (!mobileSearchBar.hidden) mobileSearchInput.focus();
+  });
+  document.getElementById('closeMobileSearchBtn')?.addEventListener('click', () => {
+    mobileSearchBar.hidden = true;
+    if (searchQuery) {
+      searchQuery = '';
+      mobileSearchInput.value = '';
+      document.getElementById('searchInput').value = '';
+      renderArticles();
+      renderNotes();
+    }
+  });
+  mobileSearchInput?.addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    document.getElementById('searchInput').value = searchQuery;
+    renderArticles();
+    renderNotes();
+  });
+
+  // iPhone 手机端「长文 / 碎念」微信公众号式分段切换
+  const homeShell = document.getElementById('homeShell');
+  document.querySelectorAll('#mobileHomeTabs .mobile-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.mtab;
+      homeShell.setAttribute('data-mobile-tab', tab);
+      document.querySelectorAll('#mobileHomeTabs .mobile-tab-btn').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+    });
   });
 }
 

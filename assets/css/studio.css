@@ -5,22 +5,31 @@ body.studio-body {
   color: var(--text-primary);
   overflow: hidden;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
 
 /* ====== 顶部主导航栏 ====== */
 .studio-topbar {
-  height: 54px;
+  min-height: 54px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-light);
-  padding: 0 16px;
+  padding: var(--safe-top) 16px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-shrink: 0;
   z-index: 40;
+}
+
+.mobile-more-label {
+  display: none;
+}
+
+.sidebar-backdrop {
+  display: none;
 }
 
 .topbar-left, .topbar-center, .topbar-right {
@@ -1008,19 +1017,168 @@ body.studio-body {
   }
 }
 
-@media (max-width: 640px) {
-  .editor-scroll-area {
-    padding: 12px 10px 80px;
+/* ====== iPhone / 微信订阅号助手风格移动端写作适配 ====== */
+@media (max-width: 768px) {
+  .studio-topbar {
+    min-height: 48px;
+    padding: var(--safe-top) 10px 0;
+    gap: 6px;
   }
-  .editor-paper {
-    padding: 22px 18px;
+  .topbar-left,
+  .topbar-right {
+    gap: 4px;
   }
-  .publish-settings-card {
-    padding: 18px;
+  .topbar-center {
+    gap: 2px;
   }
-  .word-counter {
+  #toggleSidebarLabel,
+  .desktop-preview-btn,
+  .desktop-more-label,
+  .save-status {
+    display: none !important;
+  }
+  .mobile-more-label {
+    display: inline;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+  .studio-topbar .btn-sm {
+    height: 31px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+
+  /* 微信公众号手机版核心布局：写作画布居中，排版工具栏贴底单行横向滑动！ */
+  .studio-workspace {
+    order: 2;
+  }
+  .editor-toolbar {
+    order: 3;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    border-bottom: none;
+    border-top: 1px solid var(--border-light);
+    padding: 6px 10px calc(6px + var(--safe-bottom));
+    min-height: 48px;
+    gap: 4px;
+    box-shadow: 0 -2px 10px rgba(67, 50, 36, 0.05);
+  }
+  .editor-toolbar::-webkit-scrollbar {
     display: none;
   }
+  .toolbar-group {
+    flex-shrink: 0;
+    gap: 3px;
+  }
+  .toolbar-sep {
+    flex-shrink: 0;
+    margin: 0 4px;
+  }
+  .tb-btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 9px;
+    font-size: 13.5px;
+    flex-shrink: 0;
+  }
+  .tb-select {
+    height: 34px;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  /* 手机端字号 / 颜色 / 高亮弹窗变为 iOS 底部优雅面板，绝不被窄屏裁切 */
+  .tb-popover,
+  .color-popover,
+  .font-size-popover {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: calc(56px + var(--safe-bottom));
+    width: auto;
+    max-width: none;
+    border-radius: 16px;
+    padding: 14px 16px 16px;
+    box-shadow: 0 -8px 32px rgba(45, 32, 22, 0.22);
+    z-index: 420;
+  }
+  .color-grid {
+    gap: 10px;
+    justify-items: center;
+  }
+  .color-swatch {
+    width: 30px;
+    height: 30px;
+  }
+  .fontsize-chip {
+    height: 34px;
+    font-size: 13.5px;
+  }
+
+  /* 抽屉遮罩 */
+  .sidebar-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(45, 32, 22, 0.36);
+    z-index: 45;
+  }
+  .sidebar-backdrop[hidden] {
+    display: none !important;
+  }
+  .studio-sidebar {
+    width: min(300px, 84vw);
+  }
+
+  /* iPhone 无边纸感全宽编辑区 */
+  .editor-scroll-area {
+    padding: 0 0 28px;
+    background: var(--bg-surface);
+  }
+  .editor-paper {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 18px 18px 26px;
+  }
+  .title-input {
+    font-size: calc(22px * var(--font-scale, 1));
+    padding-right: 44px;
+  }
+  .meta-edit-row {
+    gap: 8px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+  .inline-meta-input {
+    height: 34px;
+  }
+  .wx-editor-canvas {
+    min-height: 52dvh;
+  }
+
+  .publish-settings-card {
+    margin-top: 10px;
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 20px 18px 28px;
+  }
+  .cover-summary-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .theme-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
   .theme-grid {
     grid-template-columns: 1fr;
   }

@@ -288,7 +288,11 @@ function renderSidebarList() {
       if (isDirty) await persistCurrentArticle({ silent: true });
       const found = articles.find((x) => x.id === item.dataset.docId);
       if (found) loadArticleIntoEditor(found);
-      if (window.innerWidth <= 960) $('studioSidebar').classList.add('collapsed');
+      if (window.innerWidth <= 960) {
+        $('studioSidebar').classList.add('collapsed');
+        const bd = $('sidebarBackdrop');
+        if (bd) bd.hidden = true;
+      }
     });
   });
 
@@ -330,7 +334,7 @@ function loadArticleIntoEditor(article) {
   editorCanvas.setAttribute('data-theme', article.theme || siteSettings.defaultTheme || 'warm-paper');
 
   const isPub = article.status === 'published';
-  $('publishBtn').textContent = isPub ? '更新发布' : '发布文章';
+  $('publishBtn').textContent = isPub ? '更新' : '发布';
   $('articleStatePill').textContent = isPub ? '已发布' : '草稿';
   $('articleStatePill').className = `pill ${isPub ? 'pill-green' : 'pill-gray'}`;
 
@@ -426,7 +430,7 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
 
     isDirty = false;
     const isPub = saved.status === 'published';
-    $('publishBtn').textContent = isPub ? '更新发布' : '发布文章';
+    $('publishBtn').textContent = isPub ? '更新' : '发布';
     $('articleStatePill').textContent = isPub ? '已发布' : '草稿';
     $('articleStatePill').className = `pill ${isPub ? 'pill-green' : 'pill-gray'}`;
 
@@ -939,15 +943,19 @@ function openLoginModal() {
 
 // ===== 绑定所有事件 =====
 function bindEvents() {
-  // 侧边栏折叠与状态记忆（支持 ⌘\ / Ctrl+\ 快捷切换）
+  // 侧边栏折叠与状态记忆（支持 ⌘\ / Ctrl+\ 与手机端点击遮罩关闭）
   const setSidebarCollapsed = (collapsed) => {
     $('studioSidebar').classList.toggle('collapsed', collapsed);
+    const backdrop = $('sidebarBackdrop');
+    if (backdrop) backdrop.hidden = collapsed || window.innerWidth > 960;
     const lbl = $('toggleSidebarLabel');
     if (lbl) lbl.textContent = collapsed ? '展开列表' : '隐藏左侧';
     try {
       localStorage.setItem('inkpress_sidebar_collapsed', collapsed ? '1' : '0');
     } catch {}
   };
+
+  $('sidebarBackdrop')?.addEventListener('click', () => setSidebarCollapsed(true));
 
   $('toggleSidebarBtn').addEventListener('click', () => {
     const next = !$('studioSidebar').classList.contains('collapsed');

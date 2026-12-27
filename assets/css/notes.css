@@ -199,15 +199,65 @@
   word-break: break-word;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 768px) {
+  .notes-header-badge {
+    display: none !important;
+  }
   .notes-studio-shell {
-    padding: 16px 12px 72px;
+    padding: 14px 12px calc(36px + var(--safe-bottom));
+    gap: 14px;
   }
   .notes-compose-card,
   .notes-archive-section {
-    padding: 18px 16px;
+    padding: 16px 14px;
+    border-radius: var(--radius-md);
+  }
+  .notes-big-textarea {
+    min-height: 150px;
+    padding: 13px 14px;
+    font-size: 16px;
+  }
+  .notes-compose-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .notes-compose-left {
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+  }
+  .notes-tag-field {
+    width: 100%;
+    height: 38px;
+  }
+  .quick-tags {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .quick-tags::-webkit-scrollbar {
+    display: none;
+  }
+  .quick-tag-btn {
+    flex-shrink: 0;
+  }
+  .notes-compose-actions {
+    justify-content: flex-end;
+  }
+  .notes-compose-actions .btn-primary {
+    flex: 1;
+    height: 40px;
+    font-size: 15px;
   }
   .notes-archive-search {
     width: 100%;
+    height: 38px;
+  }
+  .archive-note-item {
+    padding: 14px;
+  }
+  .archive-note-top {
+    flex-wrap: wrap;
   }
 }
