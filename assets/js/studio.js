@@ -941,9 +941,27 @@ function openLoginModal() {
 
 // ===== 绑定所有事件 =====
 function bindEvents() {
-  // 侧边栏折叠
+  // 侧边栏折叠与状态记忆（支持 ⌘\ / Ctrl+\ 快捷切换）
+  const setSidebarCollapsed = (collapsed) => {
+    $('studioSidebar').classList.toggle('collapsed', collapsed);
+    const lbl = $('toggleSidebarLabel');
+    if (lbl) lbl.textContent = collapsed ? '展开列表' : '隐藏左侧';
+    try {
+      localStorage.setItem('inkpress_sidebar_collapsed', collapsed ? '1' : '0');
+    } catch {}
+  };
+
   $('toggleSidebarBtn').addEventListener('click', () => {
-    $('studioSidebar').classList.toggle('collapsed');
+    const next = !$('studioSidebar').classList.contains('collapsed');
+    setSidebarCollapsed(next);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
+      e.preventDefault();
+      const next = !$('studioSidebar').classList.contains('collapsed');
+      setSidebarCollapsed(next);
+    }
   });
 
   // 撤销 / 重做
@@ -1467,9 +1485,15 @@ async function boot() {
     selectionBubble.hidden = true;
     closeSlashMenu();
   });
-  if (window.innerWidth <= 960) {
-    $('studioSidebar').classList.add('collapsed');
-  }
+  // 默认隐藏左侧栏以提供最宽写作画布（同时记住用户手动切换偏好）
+  let startCollapsed = true;
+  try {
+    const savedCol = localStorage.getItem('inkpress_sidebar_collapsed');
+    if (savedCol === '0' && window.innerWidth > 960) startCollapsed = false;
+  } catch {}
+  $('studioSidebar').classList.toggle('collapsed', startCollapsed);
+  const lbl = $('toggleSidebarLabel');
+  if (lbl) lbl.textContent = startCollapsed ? '展开列表' : '隐藏左侧';
   bindEvents();
   siteSettings = await fetchSettings();
   const info = getServerInfo();
