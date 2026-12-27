@@ -12,7 +12,7 @@ function renderAvatar(el, settings) {
     el.innerHTML = `<img src="${escapeHtml(settings.avatarUrl)}" alt="${escapeHtml(settings.siteName)}" />`;
   } else {
     el.style.background = settings.avatarColor || '#7d5233';
-    el.textContent = (settings.avatarText || settings.siteName || 'A').slice(0, 1);
+    el.textContent = (settings.avatarText || settings.siteName || '△').slice(0, 1);
   }
 }
 

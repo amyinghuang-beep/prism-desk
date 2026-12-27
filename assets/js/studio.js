@@ -722,7 +722,7 @@ function openSettingsModal() {
   $('setSiteName').value = siteSettings.siteName || '';
   $('setAuthorName').value = siteSettings.authorName || '';
   $('setBio').value = siteSettings.bio || '';
-  $('setAvatarText').value = siteSettings.avatarText || 'A';
+  $('setAvatarText').value = siteSettings.avatarText || '△';
   $('setAvatarColor').value = siteSettings.avatarColor || '#7d5233';
   $('setCollections').value = (siteSettings.collections || []).join(', ');
   $('setFooterNote').value = siteSettings.footerNote || '';
@@ -1093,10 +1093,10 @@ function bindEvents() {
       .filter(Boolean);
     try {
       siteSettings = await saveSettings({
-        siteName: $('setSiteName').value.trim() || 'ANYING',
+        siteName: $('setSiteName').value.trim() || '三棱镜台 Prism Desk',
         authorName: $('setAuthorName').value.trim() || 'ANYING',
         bio: $('setBio').value.trim(),
-        avatarText: $('setAvatarText').value.trim().slice(0, 1) || 'A',
+        avatarText: $('setAvatarText').value.trim().slice(0, 1) || '△',
         avatarColor: $('setAvatarColor').value || '#7d5233',
         avatarUrl: tempAvatarUrl,
         collections: nextCollections.length ? nextCollections : ['认知公式化', '决策诗歌化', '执行格式化'],

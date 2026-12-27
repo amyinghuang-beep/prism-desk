@@ -139,7 +139,7 @@ function drawShareCard(article, settings) {
   // 专栏头
   ctx.fillStyle = '#7d5233';
   ctx.font = '600 24px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText(settings.siteName || 'ANYING', 82, 118);
+  ctx.fillText(settings.siteName || '三棱镜台 Prism Desk', 82, 118);
 
   ctx.fillStyle = '#927c68';
   ctx.font = '400 20px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -480,7 +480,7 @@ async function boot() {
     avatarEl.innerHTML = `<img src="${escapeHtml(settings.avatarUrl)}" alt="${escapeHtml(settings.siteName)}" />`;
   } else {
     avatarEl.style.background = settings.avatarColor || '#7d5233';
-    avatarEl.textContent = (settings.avatarText || settings.siteName || 'A').slice(0, 1);
+    avatarEl.textContent = (settings.avatarText || settings.siteName || '△').slice(0, 1);
   }
 
   renderArticle();
