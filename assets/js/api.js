@@ -386,6 +386,22 @@ export async function addNote({ content, tag = '' }) {
   return list;
 }
 
+export async function updateNoteContent(id, { content, tag = '' }) {
+  await initClient();
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/notes', {
+      method: 'POST',
+      body: JSON.stringify({ id, content, tag }),
+    });
+    return data.notes || [];
+  }
+  const list = readLocalNotes().map((n) =>
+    n.id === id ? { ...n, content: String(content || '').trim().slice(0, 1000), tag: String(tag || '').trim().slice(0, 20) } : n
+  );
+  writeLocalNotes(list);
+  return list;
+}
+
 export async function togglePinNote(id) {
   await initClient();
   if (backendMode === 'api') {

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>写碎念 · 三棱镜</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="三棱镜" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=5" />
+  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
+  <link rel="manifest" href="/manifest.webmanifest?v=5" />
+  <link rel="stylesheet" href="/assets/css/tokens.css" />
+  <link rel="stylesheet" href="/assets/css/reader.css" />
+  <link rel="stylesheet" href="/assets/css/notes.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner site-header-wide">
+      <a href="/" class="brand-link">
+        <span class="brand-avatar"><img src="/icons/logo.svg" alt="三棱镜" /></span>
+        <span id="notesSiteName">三棱镜</span>
+        <span class="pill pill-gray" style="font-weight:500;">碎念工作台</span>
+      </a>
+      <div class="header-actions">
+        <a href="/" class="btn btn-sm btn-ghost">← 返回首页</a>
+        <a href="/studio.html" class="btn btn-sm">写长文</a>
+        <button type="button" class="btn btn-sm btn-ghost" id="notesLogoutBtn" hidden>退出登录</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="notes-studio-shell">
+    <!-- 宽敞独立的碎念写作区 -->
+    <section class="notes-compose-card" aria-label="记录新碎念">
+      <div class="notes-compose-head">
+        <h1 class="notes-compose-title" id="composeModeTitle">写一条新碎念</h1>
+        <span class="notes-char-count" id="noteCharCount">0 / 1000</span>
+      </div>
+
+      <form id="noteStudioForm">
+        <textarea
+          id="studioNoteContent"
+          class="notes-big-textarea"
+          rows="5"
+          maxlength="1000"
+          placeholder="把此刻的灵光、观察、句子或碎片想法直接落在这里…（支持 ⌘ + Enter 一键发布）"
+          required
+        ></textarea>
+
+        <div class="notes-compose-bar">
+          <div class="notes-compose-left">
+            <input
+              type="text"
+              id="studioNoteTag"
+              class="form-input notes-tag-field"
+              maxlength="16"
+              placeholder="标签（选填，如：灵光、阅读）"
+            />
+            <div class="quick-tags" id="quickTagChips"></div>
+          </div>
+          <div class="notes-compose-actions">
+            <button type="button" class="btn btn-ghost" id="cancelEditNoteBtn" hidden>取消编辑</button>
+            <button type="submit" class="btn btn-primary" id="submitStudioNoteBtn">发布碎念</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- 历史碎念管理与搜索 -->
+    <section class="notes-archive-section" aria-label="全部碎念管理">
+      <div class="notes-archive-head">
+        <h2>全部碎念（<span id="archiveNoteCount">0</span>）</h2>
+        <input type="search" id="notesArchiveSearch" class="form-input notes-archive-search" placeholder="搜索历史碎念或标签…" />
+      </div>
+      <div class="notes-archive-list" id="notesArchiveList">
+        <div class="notes-empty">正在加载碎念…</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 后台登录密码弹窗 -->
+  <div class="modal-backdrop" id="notesLoginModal" hidden>
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-header">
+        <h3 class="modal-title">进入碎念工作台</h3>
+      </div>
+      <form id="notesLoginForm">
+        <div class="modal-body">
+          <p style="margin:0 0 14px;font-size:13.5px;color:var(--text-secondary);">
+            请输入创作后台密码，验证后即可自由记录、编辑和管理碎念。
+          </p>
+          <div class="form-field">
+            <label class="form-label">后台密码</label>
+            <input type="password" class="form-input" id="notesLoginPassword" placeholder="输入后台密码…" required autocomplete="current-password" />
+          </div>
+          <div class="form-hint" id="notesLoginError" style="color:var(--danger);"></div>
+        </div>
+        <div class="modal-footer">
+          <a href="/" class="btn">返回首页</a>
+          <button type="submit" class="btn btn-primary">登录</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/js/notes.js"></script>
+</body>
+</html>

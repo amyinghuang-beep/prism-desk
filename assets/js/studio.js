@@ -1476,11 +1476,22 @@ function bindEvents() {
     }
   });
 
-  // 手机预览
+  // 手机预览（支持顶部返回按钮、框内 ✕、点击空白处、Esc 键四种方式一键返回电脑编辑界面）
+  const closePhonePreview = () => {
+    $('phonePreviewModal').hidden = true;
+  };
   $('phonePreviewBtn').addEventListener('click', openPhonePreview);
-  $('closePhonePreviewBtn').addEventListener('click', () => ($('phonePreviewModal').hidden = true));
+  $('closePhonePreviewBtn').addEventListener('click', closePhonePreview);
+  $('phoneInnerCloseBtn').addEventListener('click', closePhonePreview);
   $('phonePreviewModal').addEventListener('click', (e) => {
-    if (e.target === $('phonePreviewModal')) $('phonePreviewModal').hidden = true;
+    if (!e.target.closest('#phoneFrame') && !e.target.closest('.phone-preview-topbar')) {
+      closePhonePreview();
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('phonePreviewModal').hidden) {
+      closePhonePreview();
+    }
   });
   $('previewToggleDarkBtn').addEventListener('click', () => {
     const frame = $('phoneFrame');

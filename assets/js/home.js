@@ -2,14 +2,9 @@ import {
   fetchSettings,
   fetchArticles,
   fetchNotes,
-  addNote,
-  togglePinNote,
-  deleteNote,
-  loginAdmin,
   getServerInfo,
   resolveCoverUrl,
   getArticleUrl,
-  showToast,
 } from './api.js';
 import {
   escapeHtml,
@@ -174,7 +169,7 @@ function renderArticles() {
   `;
 }
 
-// ===== 右侧纵向「碎念 · Notes」竖栏 =====
+// ===== 右侧纵向「碎念 · Notes」展示竖栏（独立于长文） =====
 function renderNotes() {
   const q = searchQuery.trim().toLowerCase();
   const filtered = q
@@ -186,12 +181,9 @@ function renderNotes() {
 
   const stream = document.getElementById('notesStream');
   if (!filtered.length) {
-    stream.innerHTML = `<div class="notes-empty">${q ? '没有找到匹配的碎念。' : '还没有碎念记录。<br/>点击右上角「+ 记一条」，随时落下一闪而过的想法。'}</div>`;
+    stream.innerHTML = `<div class="notes-empty">${q ? '没有找到匹配的碎念。' : '还没有碎念记录。<br/>点击右上角「写碎念」，进入专属页面记录零散想法。'}</div>`;
     return;
   }
-
-  const info = getServerInfo();
-  const canEdit = !info.authRequired || info.authenticated;
 
   stream.innerHTML = filtered
     .map(
@@ -202,132 +194,17 @@ function renderNotes() {
             ${n.tag ? `<span class="note-tag-pill"># ${escapeHtml(n.tag)}</span>` : ''}
             <span>${formatRelativeDate(n.createdAt)}</span>
           </div>
-          ${
-            canEdit
-              ? `
-            <div class="note-card-actions">
-              <button type="button" class="note-act-btn" data-pin-note="${escapeHtml(n.id)}" title="${n.pinned ? '取消置顶' : '置顶'}">${n.pinned ? '取消置顶' : '置顶'}</button>
-              <button type="button" class="note-act-btn danger" data-del-note="${escapeHtml(n.id)}" title="删除">删</button>
-            </div>`
-              : ''
-          }
+          ${n.pinned ? '<span class="pill pill-green" style="font-size:10.5px;padding:0 6px;">置顶</span>' : ''}
         </div>
         <div class="note-card-content">${escapeHtml(n.content)}</div>
       </article>
     `
     )
     .join('');
-
-  stream.querySelectorAll('[data-pin-note]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        allNotes = await togglePinNote(btn.dataset.pinNote);
-        renderNotes();
-        showToast('已更新置顶状态', 'success', 1400);
-      } catch (err) {
-        if (err.status === 401) openHomeLoginModal();
-        else showToast(err.message || '操作失败', 'error');
-      }
-    });
-  });
-
-  stream.querySelectorAll('[data-del-note]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('确定删除这条碎念吗？')) return;
-      try {
-        allNotes = await deleteNote(btn.dataset.delNote);
-        renderNotes();
-        showToast('碎念已删除', 'success', 1400);
-      } catch (err) {
-        if (err.status === 401) openHomeLoginModal();
-        else showToast(err.message || '删除失败', 'error');
-      }
-    });
-  });
-}
-
-function openHomeLoginModal() {
-  document.getElementById('homeLoginError').textContent = '';
-  document.getElementById('homeLoginPassword').value = '';
-  document.getElementById('homeLoginModal').hidden = false;
-  setTimeout(() => document.getElementById('homeLoginPassword').focus(), 50);
-}
-
-function bindNoteEvents() {
-  const composer = document.getElementById('noteComposer');
-  const toggleBtn = document.getElementById('toggleNoteComposerBtn');
-  const contentInput = document.getElementById('noteContentInput');
-  const tagInput = document.getElementById('noteTagInput');
-
-  toggleBtn.addEventListener('click', () => {
-    const info = getServerInfo();
-    if (info.authRequired && !info.authenticated) {
-      openHomeLoginModal();
-      return;
-    }
-    composer.hidden = !composer.hidden;
-    if (!composer.hidden) contentInput.focus();
-  });
-
-  document.getElementById('cancelNoteBtn').addEventListener('click', () => {
-    composer.hidden = true;
-  });
-
-  const submitNote = async () => {
-    const content = contentInput.value.trim();
-    const tag = tagInput.value.trim();
-    if (!content) return;
-    try {
-      allNotes = await addNote({ content, tag });
-      contentInput.value = '';
-      tagInput.value = '';
-      composer.hidden = true;
-      renderNotes();
-      showToast('已记下这条碎念', 'success', 1600);
-    } catch (err) {
-      if (err.status === 401) openHomeLoginModal();
-      else showToast(err.message || '发布失败', 'error');
-    }
-  };
-
-  composer.addEventListener('submit', (e) => {
-    e.preventDefault();
-    submitNote();
-  });
-
-  contentInput.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      e.preventDefault();
-      submitNote();
-    }
-  });
-
-  // 首页快速验证后台密码
-  const modal = document.getElementById('homeLoginModal');
-  document.getElementById('closeHomeLoginModal').addEventListener('click', () => (modal.hidden = true));
-  document.getElementById('cancelHomeLoginBtn').addEventListener('click', () => (modal.hidden = true));
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) modal.hidden = true;
-  });
-  document.getElementById('homeLoginForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    document.getElementById('homeLoginError').textContent = '';
-    try {
-      await loginAdmin(document.getElementById('homeLoginPassword').value);
-      modal.hidden = true;
-      renderNotes();
-      composer.hidden = false;
-      contentInput.focus();
-      showToast('验证成功，可以直接记录碎念了', 'success');
-    } catch (err) {
-      document.getElementById('homeLoginError').textContent = err.message || '密码不正确';
-    }
-  });
 }
 
 async function boot() {
   initFontZoom();
-  bindNoteEvents();
 
   const [settings, articles, notes] = await Promise.all([
     fetchSettings(),

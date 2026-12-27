@@ -299,25 +299,23 @@
     <button type="button" class="bubble-btn" data-baction="link">链接</button>
   </div>
 
-  <!-- 手机端实时预览弹窗 -->
-  <div class="modal-backdrop" id="phonePreviewModal" hidden>
-    <div class="modal-card" style="max-width:460px;background:transparent;box-shadow:none;overflow:visible;">
-      <div class="phone-preview-shell">
-        <div style="display:flex;gap:8px;margin-bottom:12px;">
-          <button type="button" class="btn btn-sm" id="previewToggleDarkBtn">切换夜间阅读</button>
-          <button type="button" class="btn btn-sm btn-primary" id="closePhonePreviewBtn">关闭预览</button>
+  <!-- 手机端实时预览弹窗（顶部固定返回电脑界面条，支持 Esc 与点击空白处退出） -->
+  <div class="modal-backdrop phone-preview-backdrop" id="phonePreviewModal" hidden>
+    <div class="phone-preview-topbar">
+      <button type="button" class="btn btn-primary" id="closePhonePreviewBtn">← 返回电脑编辑界面 (Esc)</button>
+      <button type="button" class="btn" id="previewToggleDarkBtn">切换夜间阅读</button>
+    </div>
+    <div class="phone-preview-shell" id="phonePreviewShell">
+      <div class="phone-frame" id="phoneFrame" data-reader-mode="light">
+        <div class="phone-status-bar">
+          <span>9:41</span>
+          <span id="phoneTopSiteName">三棱镜</span>
+          <button type="button" class="mini-icon-btn" id="phoneInnerCloseBtn" title="返回电脑编辑界面">✕</button>
         </div>
-        <div class="phone-frame" id="phoneFrame" data-reader-mode="light">
-          <div class="phone-status-bar">
-            <span>9:41</span>
-            <span id="phoneTopSiteName">三棱镜</span>
-            <span>•••</span>
-          </div>
-          <div class="phone-screen">
-            <h1 class="phone-article-title" id="phoneTitle"></h1>
-            <div class="phone-article-meta" id="phoneMeta"></div>
-            <div class="wx-article-body" id="phoneBody"></div>
-          </div>
+        <div class="phone-screen">
+          <h1 class="phone-article-title" id="phoneTitle"></h1>
+          <div class="phone-article-meta" id="phoneMeta"></div>
+          <div class="wx-article-body" id="phoneBody"></div>
         </div>
       </div>
     </div>

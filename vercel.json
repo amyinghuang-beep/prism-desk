@@ -4,6 +4,7 @@
   "rewrites": [
     { "source": "/p/:id", "destination": "/article.html" },
     { "source": "/studio", "destination": "/studio.html" },
+    { "source": "/notes", "destination": "/notes.html" },
     { "source": "/article", "destination": "/article.html" }
   ],
   "headers": [

@@ -248,6 +248,8 @@ class InkPressHandler(BaseHTTPRequestHandler):
             target = ROOT / "index.html"
         elif path == "/studio":
             target = ROOT / "studio.html"
+        elif path == "/notes":
+            target = ROOT / "notes.html"
         elif path == "/article" or path.startswith("/p/"):
             target = ROOT / "article.html"
         else:

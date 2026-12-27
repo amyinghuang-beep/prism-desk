@@ -32,6 +32,15 @@
           </svg>
           <input type="search" id="searchInput" class="search-input" placeholder="搜索长文、碎念、标签…" aria-label="搜索内容" />
         </div>
+        <a href="/notes.html" class="btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <line x1="9" y1="15" x2="15" y2="15"></line>
+          </svg>
+          写碎念
+        </a>
         <a href="/studio.html" class="btn btn-primary">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 20h9"></path>
@@ -74,26 +83,8 @@
             <span>碎念</span>
             <span class="notes-count-badge" id="notesCountBadge">0</span>
           </div>
-          <button type="button" class="btn btn-sm btn-primary" id="toggleNoteComposerBtn">+ 记一条</button>
+          <a href="/notes.html" class="btn btn-sm btn-ghost">去写碎念 →</a>
         </div>
-
-        <form class="note-composer" id="noteComposer" hidden>
-          <textarea
-            id="noteContentInput"
-            class="form-textarea note-textarea"
-            rows="3"
-            maxlength="1000"
-            placeholder="记下一个零散的想法、灵光或摘录… (⌘Enter 发布)"
-            required
-          ></textarea>
-          <div class="note-composer-foot">
-            <input type="text" id="noteTagInput" class="form-input note-tag-input" maxlength="16" placeholder="小标签（选填）" />
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn btn-sm btn-ghost" id="cancelNoteBtn">取消</button>
-              <button type="submit" class="btn btn-sm btn-primary">记录</button>
-            </div>
-          </div>
-        </form>
 
         <div class="notes-stream" id="notesStream">
           <div class="notes-empty">正在加载碎念…</div>
@@ -105,27 +96,6 @@
   <footer class="site-footer">
     <span id="footerText">三棱镜 · 认知公式化 · 决策诗歌化 · 执行格式化</span>
   </footer>
-
-  <!-- 首页快速登录弹窗（仅在未登录时点“+ 记一条”触发） -->
-  <div class="modal-backdrop" id="homeLoginModal" hidden>
-    <div class="modal-card" style="max-width:380px;">
-      <div class="modal-header">
-        <h3 class="modal-title">验证后台密码</h3>
-        <button type="button" class="btn btn-ghost btn-icon" id="closeHomeLoginModal">✕</button>
-      </div>
-      <form id="homeLoginForm">
-        <div class="modal-body">
-          <p style="margin:0 0 12px;font-size:13.5px;color:var(--text-secondary);">输入创作后台密码后，即可在首页右侧随时记录与管理碎念。</p>
-          <input type="password" class="form-input" id="homeLoginPassword" placeholder="输入后台密码…" required autocomplete="current-password" />
-          <div class="form-hint" id="homeLoginError" style="color:var(--danger);"></div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn" id="cancelHomeLoginBtn">取消</button>
-          <button type="submit" class="btn btn-primary">确认登录</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <script type="module" src="/assets/js/home.js"></script>
 </body>

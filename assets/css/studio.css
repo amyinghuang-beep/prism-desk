@@ -878,17 +878,41 @@ body.studio-body {
   background: var(--bg-subtle);
 }
 
-/* ====== 微信手机预览器弹窗 ====== */
+/* ====== 微信手机预览器弹窗（顶部固定返回栏，永不卡死） ====== */
+.phone-preview-backdrop {
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-top: 74px;
+  padding-bottom: 24px;
+  overflow-y: auto;
+}
+
+.phone-preview-topbar {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1350;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(251, 248, 241, 0.96);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-md);
+}
+
 .phone-preview-shell {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
 }
 
 .phone-frame {
-  width: 375px;
-  height: 680px;
-  max-height: 76vh;
+  width: min(375px, 92vw);
+  height: min(640px, calc(100vh - 112px));
   border-radius: 36px;
   border: 10px solid #3a2b20;
   background: var(--bg-surface);
