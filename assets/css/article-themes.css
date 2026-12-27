@@ -1,0 +1,322 @@
+/* 微信公众号风格正文排版主题（编辑器与阅读页共享，真正所见即所得） */
+
+.wx-article-body {
+  --art-accent: #07c160;
+  --art-accent-soft: rgba(7, 193, 96, 0.08);
+  --art-text: #333333;
+  --art-heading: #191919;
+  --art-muted: #7f7f7f;
+  --art-quote-bg: #f7f8fa;
+  --art-quote-border: #07c160;
+  --art-callout-bg: #f2fbf6;
+  --art-callout-border: rgba(7, 193, 96, 0.3);
+  --art-divider: #e5e7eb;
+  --art-code-bg: #f5f6f8;
+  --art-font: var(--font-sans);
+
+  font-family: var(--art-font);
+  font-size: var(--reader-font-size, 16px);
+  line-height: 1.85;
+  letter-spacing: 0.03em;
+  color: var(--art-text);
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.wx-article-body > *:first-child {
+  margin-top: 0;
+}
+
+.wx-article-body p {
+  margin: 0 0 1.25em;
+}
+
+.wx-article-body p:empty {
+  min-height: 1.2em;
+}
+
+.wx-article-body h1 {
+  font-size: 1.45em;
+  font-weight: 700;
+  color: var(--art-heading);
+  line-height: 1.4;
+  margin: 1.7em 0 0.85em;
+  padding-bottom: 0.35em;
+  border-bottom: 2px solid var(--art-accent-soft);
+}
+
+.wx-article-body h2 {
+  font-size: 1.22em;
+  font-weight: 700;
+  color: var(--art-heading);
+  line-height: 1.45;
+  margin: 1.65em 0 0.75em;
+  padding-left: 11px;
+  border-left: 3.5px solid var(--art-accent);
+}
+
+.wx-article-body h3 {
+  font-size: 1.08em;
+  font-weight: 700;
+  color: var(--art-heading);
+  line-height: 1.45;
+  margin: 1.4em 0 0.65em;
+}
+
+.wx-article-body strong, .wx-article-body b {
+  font-weight: 700;
+  color: var(--art-heading);
+}
+
+.wx-article-body a {
+  color: var(--art-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.wx-article-body blockquote {
+  margin: 1.35em 0;
+  padding: 13px 16px;
+  background: var(--art-quote-bg);
+  border-left: 3.5px solid var(--art-quote-border);
+  border-radius: 0 8px 8px 0;
+  color: #555555;
+  font-size: 0.95em;
+  line-height: 1.75;
+}
+
+.wx-article-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* 公众号特色提示卡片 */
+.wx-article-body .wx-callout {
+  margin: 1.45em 0;
+  padding: 15px 18px;
+  background: var(--art-callout-bg);
+  border: 1px solid var(--art-callout-border);
+  border-radius: 10px;
+  color: var(--art-text);
+  font-size: 0.95em;
+  line-height: 1.75;
+}
+
+.wx-article-body .wx-callout-title {
+  font-weight: 700;
+  color: var(--art-accent);
+  margin-bottom: 6px;
+  font-size: 0.98em;
+}
+
+/* 公众号编号小标题徽章 */
+.wx-article-body .wx-section-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 1.7em 0 0.9em;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--art-accent-soft);
+  color: var(--art-accent);
+  font-weight: 700;
+  font-size: 0.98em;
+  letter-spacing: 0.04em;
+}
+
+.wx-article-body ul, .wx-article-body ol {
+  margin: 0.9em 0 1.25em;
+  padding-left: 1.5em;
+}
+
+.wx-article-body li {
+  margin-bottom: 0.45em;
+  line-height: 1.78;
+}
+
+.wx-article-body li::marker {
+  color: var(--art-accent);
+}
+
+.wx-article-body hr {
+  border: none;
+  margin: 2em auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--art-divider) 20%, var(--art-divider) 80%, transparent);
+}
+
+.wx-article-body pre {
+  margin: 1.3em 0;
+  padding: 14px 16px;
+  background: var(--art-code-bg);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 8px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #24292f;
+}
+
+.wx-article-body code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--art-code-bg);
+  color: #c7254e;
+}
+
+.wx-article-body pre code {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+/* 图片与图注 */
+.wx-article-body figure.wx-figure {
+  margin: 1.6em 0;
+  text-align: center;
+}
+
+.wx-article-body figure.wx-figure img,
+.wx-article-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 0 auto;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+}
+
+.wx-article-body figure.wx-figure figcaption {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--art-muted);
+  line-height: 1.5;
+}
+
+.wx-article-body mark {
+  background: #fff3b0;
+  color: inherit;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+/* ====== 6 套精选公众号排版主题 ====== */
+
+/* 1. 经典微信绿 (wechat-classic) - 默认 */
+.wx-article-body[data-theme="wechat-classic"] {
+  --art-accent: #07c160;
+  --art-accent-soft: rgba(7, 193, 96, 0.09);
+  --art-quote-border: #07c160;
+  --art-callout-bg: #f3fbf6;
+  --art-callout-border: rgba(7, 193, 96, 0.28);
+}
+
+/* 2. 墨韵宋体 (ink-serif) */
+.wx-article-body[data-theme="ink-serif"] {
+  --art-font: var(--font-serif);
+  --art-accent: #1f2937;
+  --art-accent-soft: rgba(31, 41, 55, 0.08);
+  --art-text: #2c2c2c;
+  --art-heading: #111111;
+  --art-quote-bg: #f8f7f4;
+  --art-quote-border: #4b5563;
+  --art-callout-bg: #faf9f6;
+  --art-callout-border: #e2dfd7;
+}
+
+.wx-article-body[data-theme="ink-serif"] h2 {
+  border-left: none;
+  padding-left: 0;
+  text-align: center;
+  position: relative;
+  padding-bottom: 10px;
+}
+
+.wx-article-body[data-theme="ink-serif"] h2::after {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 2px;
+  background: #1f2937;
+  margin: 8px auto 0;
+}
+
+/* 3. 深海静蓝 (ocean-blue) */
+.wx-article-body[data-theme="ocean-blue"] {
+  --art-accent: #2563eb;
+  --art-accent-soft: rgba(37, 99, 235, 0.08);
+  --art-quote-bg: #f4f7fc;
+  --art-quote-border: #3b82f6;
+  --art-callout-bg: #eff6ff;
+  --art-callout-border: rgba(37, 99, 235, 0.24);
+}
+
+/* 4. 暖茶纸感 (warm-paper) */
+.wx-article-body[data-theme="warm-paper"] {
+  --art-accent: #9a5b25;
+  --art-accent-soft: rgba(154, 91, 37, 0.1);
+  --art-text: #3d342c;
+  --art-heading: #241c15;
+  --art-quote-bg: #faf5ee;
+  --art-quote-border: #b6763c;
+  --art-callout-bg: #fbf6ef;
+  --art-callout-border: #e8d8c4;
+}
+
+/* 5. 赤陶人文 (terracotta) */
+.wx-article-body[data-theme="terracotta"] {
+  --art-accent: #c2410c;
+  --art-accent-soft: rgba(194, 65, 12, 0.09);
+  --art-quote-bg: #fdf6f3;
+  --art-quote-border: #d95d39;
+  --art-callout-bg: #fff7f4;
+  --art-callout-border: rgba(194, 65, 12, 0.24);
+}
+
+/* 6. 极简黑金 (editorial-gold) */
+.wx-article-body[data-theme="editorial-gold"] {
+  --art-accent: #a17c32;
+  --art-accent-soft: rgba(161, 124, 50, 0.1);
+  --art-text: #2a2a2a;
+  --art-heading: #141414;
+  --art-quote-bg: #f9f8f5;
+  --art-quote-border: #b89445;
+  --art-callout-bg: #fcfaf4;
+  --art-callout-border: rgba(161, 124, 50, 0.3);
+}
+
+/* 阅读页夜间模式覆盖 */
+[data-reader-mode="dark"] .wx-article-body {
+  --art-text: #d6d9de;
+  --art-heading: #f3f4f6;
+  --art-muted: #9aa0a6;
+  --art-quote-bg: rgba(255, 255, 255, 0.05);
+  --art-callout-bg: rgba(255, 255, 255, 0.06);
+  --art-callout-border: rgba(255, 255, 255, 0.14);
+  --art-divider: rgba(255, 255, 255, 0.14);
+  --art-code-bg: rgba(255, 255, 255, 0.08);
+}
+
+[data-reader-mode="dark"] .wx-article-body pre {
+  color: #e5e7eb;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-reader-mode="dark"] .wx-article-body blockquote {
+  color: #b8bec8;
+}
+
+[data-reader-mode="dark"] .wx-article-body mark {
+  background: rgba(250, 204, 21, 0.28);
+}
+
+/* 护眼纸感模式 */
+[data-reader-mode="sepia"] {
+  --bg-page: #f3ede1;
+  --bg-surface: #faf6ed;
+  --bg-subtle: #efe7d8;
+  --border-light: #e5dccb;
+  --border-default: #d8ccb8;
+}

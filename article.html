@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>文章阅读 · 墨笺专栏</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css" />
+  <link rel="stylesheet" href="/assets/css/reader.css" />
+</head>
+<body class="reader-shell" data-reader-mode="light">
+  <div class="read-progress" id="readProgress"></div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a href="/" class="brand-link">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span class="brand-avatar" id="headerAvatar">墨</span>
+        <span id="headerSiteName">墨笺专栏</span>
+      </a>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-sm btn-ghost" id="fontSizeBtn" title="切换字号">字号 A</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="readerModeBtn" title="切换阅读模式">日间</button>
+        <a href="/studio.html" class="btn btn-sm" id="editLinkBtn">编辑</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="reader-layout">
+    <article class="reader-article" id="articleContainer">
+      <div class="empty-state">正在加载文章…</div>
+    </article>
+
+    <aside class="reader-toc-aside" id="tocAside" hidden>
+      <div class="toc-title">文章目录</div>
+      <ul class="toc-list" id="tocList"></ul>
+    </aside>
+  </main>
+
+  <!-- 图片放大灯箱 -->
+  <div class="lightbox" id="lightbox" hidden>
+    <img id="lightboxImg" src="" alt="图片放大预览" />
+  </div>
+
+  <!-- 分享卡片弹窗 -->
+  <div class="modal-backdrop" id="shareModal" hidden>
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <h3 class="modal-title">生成分享长图卡片</h3>
+        <button type="button" class="btn btn-ghost btn-icon" id="closeShareModal">✕</button>
+      </div>
+      <div class="modal-body" style="text-align:center;">
+        <canvas id="shareCardCanvas" style="width:100%;border-radius:10px;border:1px solid var(--border-light);box-shadow:var(--shadow-sm);"></canvas>
+        <p class="form-hint" style="margin-top:12px;">可将卡片保存为图片，发给朋友或分享至朋友圈。</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="copyShareUrlBtn">复制文章链接</button>
+        <button type="button" class="btn btn-primary" id="downloadShareCardBtn">下载卡片图片</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/js/article.js"></script>
+</body>
+</html>

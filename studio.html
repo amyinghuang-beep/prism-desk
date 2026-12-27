@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>创作后台 · 墨笺专栏</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css" />
+  <link rel="stylesheet" href="/assets/css/studio.css" />
+</head>
+<body class="studio-body">
+  <!-- 顶部主导航栏 -->
+  <header class="studio-topbar">
+    <div class="topbar-left">
+      <button type="button" class="btn btn-ghost btn-icon" id="toggleSidebarBtn" title="展开/收起文章列表">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+      <a href="/" class="btn btn-ghost btn-sm" title="返回专栏首页">← 专栏首页</a>
+      <span class="save-status" id="saveStatus">
+        <span class="save-dot" id="saveDot"></span>
+        <span id="saveStatusText">就绪</span>
+      </span>
+    </div>
+
+    <div class="topbar-center">
+      <span class="word-counter" id="wordCounter">0 字 · 约 1 分钟</span>
+      <button type="button" class="btn btn-ghost btn-icon" id="undoBtn" title="撤销 (⌘Z)">↶</button>
+      <button type="button" class="btn btn-ghost btn-icon" id="redoBtn" title="重做 (⇧⌘Z)">↷</button>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" class="btn btn-sm" id="phonePreviewBtn">手机预览</button>
+      <div class="dropdown-wrap">
+        <button type="button" class="btn btn-sm" id="moreActionsBtn">导出 ▾</button>
+        <div class="dropdown-menu" id="moreActionsMenu" hidden>
+          <button type="button" class="dropdown-item" id="copyWechatHtmlBtn">复制带排版样式图文</button>
+          <button type="button" class="dropdown-item" id="exportMarkdownBtn">下载 Markdown 备份</button>
+          <button type="button" class="dropdown-item" id="viewLiveArticleBtn">打开文章阅读页</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm" id="saveDraftBtn">保存草稿</button>
+      <button type="button" class="btn btn-primary btn-sm" id="publishBtn">发布文章</button>
+    </div>
+  </header>
+
+  <!-- 微信公众号风格格式化工具栏 -->
+  <div class="editor-toolbar" id="editorToolbar" role="toolbar" aria-label="文章排版工具栏">
+    <div class="toolbar-group">
+      <select class="tb-select" id="blockFormatSelect" title="段落格式">
+        <option value="p">正文</option>
+        <option value="h1">一级标题 H1</option>
+        <option value="h2">二级标题 H2</option>
+        <option value="h3">三级标题 H3</option>
+      </select>
+    </div>
+
+    <div class="toolbar-sep"></div>
+
+    <div class="toolbar-group">
+      <button type="button" class="tb-btn" data-cmd="bold" title="加粗 (⌘B)"><strong>B</strong></button>
+      <button type="button" class="tb-btn" data-cmd="italic" title="斜体 (⌘I)"><em>I</em></button>
+      <button type="button" class="tb-btn" data-cmd="underline" title="下划线 (⌘U)"><u>U</u></button>
+      <button type="button" class="tb-btn" data-cmd="strikeThrough" title="删除线"><s>S</s></button>
+      <button type="button" class="tb-btn" data-action="highlight" title="荧光高亮">高亮</button>
+      <div class="color-picker-wrap">
+        <button type="button" class="tb-btn" id="textColorBtn" title="文字颜色">
+          <span style="border-bottom:2.5px solid #07c160;line-height:1;">A</span>
+        </button>
+        <div class="color-popover" id="colorPopover" hidden>
+          <div style="font-size:11.5px;color:var(--text-tertiary);margin-bottom:8px;">选择文字颜色</div>
+          <div class="color-grid" id="colorGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar-sep"></div>
+
+    <div class="toolbar-group">
+      <button type="button" class="tb-btn" data-cmd="justifyLeft" title="左对齐">左</button>
+      <button type="button" class="tb-btn" data-cmd="justifyCenter" title="居中对齐">中</button>
+      <button type="button" class="tb-btn" data-cmd="justifyRight" title="右对齐">右</button>
+      <button type="button" class="tb-btn" data-cmd="insertUnorderedList" title="无序列表">• 列表</button>
+      <button type="button" class="tb-btn" data-cmd="insertOrderedList" title="有序列表">1. 列表</button>
+    </div>
+
+    <div class="toolbar-sep"></div>
+
+    <div class="toolbar-group">
+      <button type="button" class="tb-btn" data-action="blockquote" title="引用块">引用</button>
+      <button type="button" class="tb-btn" data-action="callout" title="重点提示卡片">提示卡</button>
+      <button type="button" class="tb-btn" data-action="badge" title="公众号编号小标题">小标徽章</button>
+      <button type="button" class="tb-btn" data-action="codeblock" title="代码块">代码块</button>
+      <button type="button" class="tb-btn" data-action="hr" title="分割线">分割线</button>
+      <button type="button" class="tb-btn" data-action="image" title="插入图片（也可直接粘贴或拖拽）">图片</button>
+      <button type="button" class="tb-btn" data-action="link" title="插入超链接">链接</button>
+    </div>
+
+    <div class="toolbar-sep"></div>
+
+    <div class="toolbar-group">
+      <button type="button" class="tb-btn" id="autoFormatBtn" title="一键优化中英文间距与空段落">✨ 一键排版</button>
+      <button type="button" class="tb-btn" data-cmd="removeFormat" title="清除选中文字格式">清除格式</button>
+    </div>
+  </div>
+
+  <!-- 主工作区 -->
+  <div class="studio-workspace">
+    <!-- 左侧图文列表与草稿箱 -->
+    <aside class="studio-sidebar" id="studioSidebar">
+      <div class="sidebar-top">
+        <button type="button" class="btn btn-primary" id="newArticleBtn" style="width:100%;">+ 新建图文</button>
+        <input type="search" class="sidebar-search" id="sidebarSearch" placeholder="搜索草稿或已发文章…" />
+        <div class="sidebar-filters" id="sidebarFilters">
+          <button type="button" class="filter-pill active" data-filter="all">全部</button>
+          <button type="button" class="filter-pill" data-filter="published">已发布</button>
+          <button type="button" class="filter-pill" data-filter="draft">草稿</button>
+        </div>
+      </div>
+
+      <div class="sidebar-list" id="articleList"></div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn btn-sm btn-ghost" id="openSettingsBtn">⚙ 专栏设置</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="logoutBtn" hidden>退出登录</button>
+      </div>
+    </aside>
+
+    <!-- 中间纸感画布 + 文末发布设置 -->
+    <main class="editor-scroll-area" id="editorScrollArea">
+      <div class="editor-paper">
+        <div class="title-block">
+          <textarea
+            id="articleTitleInput"
+            class="title-input"
+            rows="1"
+            maxlength="64"
+            placeholder="请在这里输入标题"
+          ></textarea>
+          <span class="title-counter" id="titleCounter">0/64</span>
+        </div>
+
+        <div class="meta-edit-row">
+          <input type="text" id="articleAuthorInput" class="inline-meta-input" style="width:120px;" placeholder="作者名称" />
+          <select id="articleCollectionSelect" class="inline-meta-input" style="min-width:130px;"></select>
+          <input type="text" id="articleTagsInput" class="inline-meta-input" style="flex:1;min-width:140px;" placeholder="标签（用逗号隔开，如：随笔, 读书）" />
+          <label class="inline-checkbox">
+            <input type="checkbox" id="articleOriginalCheck" checked />
+            <span>声明原创</span>
+          </label>
+        </div>
+
+        <div
+          id="editorCanvas"
+          class="wx-article-body wx-editor-canvas"
+          contenteditable="true"
+          data-theme="wechat-classic"
+          spellcheck="false"
+        ></div>
+      </div>
+
+      <!-- 公众号风格底部发布设置卡 -->
+      <section class="publish-settings-card" aria-label="封面与发布设置">
+        <h3 class="settings-section-title">
+          <span>封面、摘要与排版设置</span>
+          <span class="pill pill-gray" id="articleStatePill">草稿</span>
+        </h3>
+
+        <div class="cover-summary-grid">
+          <div>
+            <label class="form-label">文章封面（2.35:1 头条比例）</label>
+            <div class="cover-preview-box">
+              <img id="coverPreviewImg" src="" alt="封面预览" />
+            </div>
+            <div class="cover-actions">
+              <button type="button" class="btn btn-sm" id="uploadCoverBtn">上传封面</button>
+              <button type="button" class="btn btn-sm" id="genCoverBtn">换一张智能封面</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="clearCoverBtn">清除</button>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <label class="form-label" style="margin:0;">文章摘要（展示在列表与分享卡片中）</label>
+              <button type="button" class="btn btn-sm btn-ghost" id="extractSummaryBtn" style="height:24px;">自动提取</button>
+            </div>
+            <textarea id="articleSummaryInput" class="form-textarea" maxlength="140" rows="4" placeholder="选填，如不填写会自动摘取正文前 100 字…"></textarea>
+            <div class="form-hint" id="summaryCounter">0/140</div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label">公众号排版主题（所见即所得，点击即时生效）</label>
+          <div class="theme-grid" id="themeGrid"></div>
+        </div>
+
+        <div class="settings-toggles">
+          <label class="inline-checkbox">
+            <input type="checkbox" id="articlePinnedCheck" />
+            <span>设为专栏置顶头条</span>
+          </label>
+          <label class="inline-checkbox">
+            <input type="checkbox" id="articleCommentsCheck" checked />
+            <span>开启文末读者留言</span>
+          </label>
+        </div>
+
+        <div class="studio-comments-box" id="studioCommentsBox" hidden>
+          <div class="form-label">本文读者留言管理</div>
+          <div id="studioCommentsList"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 隐藏文件选择器 -->
+  <input type="file" id="inlineImageInput" accept="image/*" hidden />
+  <input type="file" id="coverImageInput" accept="image/*" hidden />
+  <input type="file" id="avatarImageInput" accept="image/*" hidden />
+
+  <!-- Slash 命令菜单 -->
+  <div class="slash-menu" id="slashMenu" hidden>
+    <div class="slash-menu-header">插入排版模块（↑↓ 选择，Enter 确认）</div>
+    <div id="slashMenuItems"></div>
+  </div>
+
+  <!-- 选中文本浮动工具泡 -->
+  <div class="selection-bubble" id="selectionBubble" hidden>
+    <button type="button" class="bubble-btn" data-bcmd="bold"><strong>B</strong></button>
+    <button type="button" class="bubble-btn" data-bcmd="italic"><em>I</em></button>
+    <button type="button" class="bubble-btn" data-bcmd="underline"><u>U</u></button>
+    <button type="button" class="bubble-btn" data-baction="highlight">高亮</button>
+    <button type="button" class="bubble-btn" data-baction="h2">H2</button>
+    <button type="button" class="bubble-btn" data-baction="link">链接</button>
+  </div>
+
+  <!-- 手机端实时预览弹窗 -->
+  <div class="modal-backdrop" id="phonePreviewModal" hidden>
+    <div class="modal-card" style="max-width:460px;background:transparent;box-shadow:none;overflow:visible;">
+      <div class="phone-preview-shell">
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <button type="button" class="btn btn-sm" id="previewToggleDarkBtn">切换夜间阅读</button>
+          <button type="button" class="btn btn-sm btn-primary" id="closePhonePreviewBtn">关闭预览</button>
+        </div>
+        <div class="phone-frame" id="phoneFrame" data-reader-mode="light">
+          <div class="phone-status-bar">
+            <span>9:41</span>
+            <span id="phoneTopSiteName">墨笺专栏</span>
+            <span>•••</span>
+          </div>
+          <div class="phone-screen">
+            <h1 class="phone-article-title" id="phoneTitle"></h1>
+            <div class="phone-article-meta" id="phoneMeta"></div>
+            <div class="wx-article-body" id="phoneBody"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 专栏设置弹窗 -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">专栏与站点设置</h3>
+        <button type="button" class="btn btn-ghost btn-icon" id="closeSettingsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-field">
+          <label class="form-label">专栏名称（类似公众号名称）</label>
+          <input type="text" class="form-input" id="setSiteName" maxlength="32" />
+        </div>
+        <div class="form-field">
+          <label class="form-label">默认作者名</label>
+          <input type="text" class="form-input" id="setAuthorName" maxlength="24" />
+        </div>
+        <div class="form-field">
+          <label class="form-label">专栏简介</label>
+          <textarea class="form-textarea" id="setBio" rows="2" maxlength="160"></textarea>
+        </div>
+        <div class="form-field" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label class="form-label">文字头像（1个字）</label>
+            <input type="text" class="form-input" id="setAvatarText" maxlength="2" />
+          </div>
+          <div>
+            <label class="form-label">头像主题色</label>
+            <input type="color" class="form-input" id="setAvatarColor" style="height:40px;padding:4px;" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">自定义头像图片（可选）</label>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-sm" id="uploadAvatarBtn">上传头像</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="clearAvatarBtn">使用文字头像</button>
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">专栏合集列表（用中文或英文逗号分隔）</label>
+          <input type="text" class="form-input" id="setCollections" placeholder="例如：随笔与思考, 方法与工具, 阅读札记" />
+        </div>
+        <div class="form-field">
+          <label class="form-label">文末版权/署名声明</label>
+          <input type="text" class="form-input" id="setFooterNote" maxlength="120" />
+        </div>
+        <div class="form-hint" id="storageStatusHint"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="cancelSettingsBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="saveSettingsBtn">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理员密码登录弹窗（部署到 Vercel 配置 ADMIN_PASSWORD 后启用） -->
+  <div class="modal-backdrop" id="loginModal" hidden>
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-header">
+        <h3 class="modal-title">进入创作后台</h3>
+      </div>
+      <form id="loginForm">
+        <div class="modal-body">
+          <p style="margin:0 0 14px;font-size:13.5px;color:var(--text-secondary);">
+            请输入你在 Vercel 环境变量中设置的 <code>ADMIN_PASSWORD</code> 管理员密码。
+          </p>
+          <div class="form-field">
+            <label class="form-label">管理密码</label>
+            <input type="password" class="form-input" id="loginPasswordInput" placeholder="输入管理员密码…" required autocomplete="current-password" />
+          </div>
+          <div class="form-hint" id="loginErrorMsg" style="color:var(--danger);"></div>
+        </div>
+        <div class="modal-footer">
+          <a href="/" class="btn">返回首页</a>
+          <button type="submit" class="btn btn-primary">登录写作台</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/js/studio.js"></script>
+</body>
+</html>

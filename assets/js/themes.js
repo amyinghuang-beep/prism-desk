@@ -1,0 +1,365 @@
+// 6 套公众号风排版主题配置 + 通用工具函数
+
+export const ARTICLE_THEMES = [
+  {
+    id: 'wechat-classic',
+    name: '经典微信绿',
+    desc: '清爽克制，原汁原味公众号阅读感',
+    accent: '#07c160',
+    swatch: 'linear-gradient(135deg, #07c160, #16a34a)',
+  },
+  {
+    id: 'ink-serif',
+    name: '墨韵宋体',
+    desc: '报刊书卷气，适合长文随笔与思考',
+    accent: '#1f2937',
+    swatch: 'linear-gradient(135deg, #1f2937, #4b5563)',
+  },
+  {
+    id: 'ocean-blue',
+    name: '深海静蓝',
+    desc: '理性干练，适合科技、商业与方法论',
+    accent: '#2563eb',
+    swatch: 'linear-gradient(135deg, #2563eb, #0284c7)',
+  },
+  {
+    id: 'warm-paper',
+    name: '暖茶纸感',
+    desc: '温润舒缓，适合生活记录与读书笔记',
+    accent: '#9a5b25',
+    swatch: 'linear-gradient(135deg, #9a5b25, #c28448)',
+  },
+  {
+    id: 'terracotta',
+    name: '赤陶人文',
+    desc: '温暖有张力，适合人物访谈与观点评论',
+    accent: '#c2410c',
+    swatch: 'linear-gradient(135deg, #c2410c, #ea580c)',
+  },
+  {
+    id: 'editorial-gold',
+    name: '极简黑金',
+    desc: '杂志刊物感，适合深度专题与精选合集',
+    accent: '#a17c32',
+    swatch: 'linear-gradient(135deg, #27272a, #a17c32)',
+  },
+];
+
+export const COVER_PRESETS = [
+  { name: '松烟墨绿', from: '#134e4a', to: '#0f766e', text: '#f0fdfa' },
+  { name: '深夜群青', from: '#1e293b', to: '#1d4ed8', text: '#eff6ff' },
+  { name: '秋日暖褐', from: '#7c2d12', to: '#c2410c', text: '#fff7ed' },
+  { name: '素雅玄黑', from: '#18181b', to: '#3f3f46', text: '#fafafa' },
+  { name: '暮光绛紫', from: '#3b0764', to: '#7e22ce', text: '#faf5ff' },
+  { name: '晨雾青灰', from: '#334155', to: '#64748b', text: '#f8fafc' },
+];
+
+export function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function stripHtml(html = '') {
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  return (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+}
+
+export function countWords(html = '') {
+  const text = stripHtml(html);
+  if (!text) return 0;
+  // 统计中文字数 + 英文单词数
+  const cjk = (text.match(/[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
+  const nonCjk = text
+    .replace(/[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7af]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return cjk + nonCjk;
+}
+
+export function estimateReadMinutes(words) {
+  return Math.max(1, Math.ceil((words || 0) / 350));
+}
+
+export function formatDate(iso, withTime = false) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  if (!withTime) return `${y}年${m}月${day}日`;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day} ${hh}:${mm}`;
+}
+
+export function formatRelativeDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const diff = Date.now() - d.getTime();
+  if (Number.isNaN(diff)) return '';
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return `${min} 分钟前`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} 小时前`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day} 天前`;
+  return formatDate(iso);
+}
+
+/**
+ * 安全净化文章 HTML（去除 script/iframe/危险事件属性，保留排版标签与样式）
+ */
+export function sanitizeArticleHtml(dirty = '') {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(dirty, 'text/html');
+  const forbiddenTags = new Set(['script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'link', 'meta', 'style']);
+
+  const walk = (node) => {
+    const children = Array.from(node.childNodes);
+    for (const child of children) {
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        const tag = child.tagName.toLowerCase();
+        if (forbiddenTags.has(tag)) {
+          child.remove();
+          continue;
+        }
+        for (const attr of Array.from(child.attributes)) {
+          const name = attr.name.toLowerCase();
+          const val = attr.value.trim();
+          if (name.startsWith('on')) {
+            child.removeAttribute(attr.name);
+          } else if ((name === 'href' || name === 'src') && /^javascript:/i.test(val)) {
+            child.removeAttribute(attr.name);
+          }
+        }
+        if (tag === 'a') {
+          child.setAttribute('target', '_blank');
+          child.setAttribute('rel', 'noopener noreferrer');
+        }
+        walk(child);
+      }
+    }
+  };
+
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
+
+/**
+ * 优雅地生成公众号风格封面图（支持 2.35:1 头条宽图与 1.55:1 列表缩略图，纯本地 Canvas 无需外网）
+ */
+export function generateCoverDataUrl(title, subtitle, presetIndex = 0, variant = 'wide') {
+  const preset = COVER_PRESETS[presetIndex % COVER_PRESETS.length];
+  const isThumb = variant === 'thumb';
+  const canvas = document.createElement('canvas');
+  canvas.width = isThumb ? 480 : 940;
+  canvas.height = isThumb ? 310 : 400;
+  const ctx = canvas.getContext('2d');
+
+  // 渐变背景
+  const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  grad.addColorStop(0, preset.from);
+  grad.addColorStop(1, preset.to);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 柔和几何光晕装饰
+  ctx.save();
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(isThumb ? 420 : 810, isThumb ? 45 : 70, isThumb ? 105 : 180, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(isThumb ? 60 : 130, isThumb ? 290 : 370, isThumb ? 85 : 140, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const padX = isThumb ? 38 : 68;
+  // 装饰细线
+  ctx.fillStyle = 'rgba(255,255,255,0.48)';
+  ctx.fillRect(padX, isThumb ? 42 : 72, isThumb ? 34 : 48, isThumb ? 3.5 : 4);
+
+  // 专栏小标
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.font = `500 ${isThumb ? 18 : 22}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
+  ctx.fillText(subtitle || '原创专栏文章', padX, isThumb ? 82 : 120);
+
+  // 主标题自动换行
+  const cleanTitle = (title || '未命名文章').trim();
+  const titleFontSize = isThumb ? 30 : 44;
+  ctx.fillStyle = preset.text;
+  ctx.font = `700 ${titleFontSize}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
+  const maxWidth = canvas.width - padX * 2;
+  const maxLines = isThumb ? 3 : 2;
+  const lines = [];
+  let line = '';
+  for (const ch of cleanTitle) {
+    const test = line + ch;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = ch;
+      if (lines.length === maxLines) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  if (lines.length === maxLines && cleanTitle.length > lines.join('').length) {
+    lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + '…';
+  }
+
+  const lineGap = isThumb ? 44 : 62;
+  let y = isThumb ? (lines.length === 1 ? 178 : lines.length === 2 ? 156 : 140) : (lines.length === 1 ? 225 : 196);
+  for (const l of lines) {
+    ctx.fillText(l, padX, y);
+    y += lineGap;
+  }
+
+  // 底部柔光水纹线
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padX, canvas.height - (isThumb ? 34 : 64));
+  ctx.lineTo(canvas.width - padX, canvas.height - (isThumb ? 34 : 64));
+  ctx.stroke();
+
+  return canvas.toDataURL('image/jpeg', 0.86);
+}
+
+/**
+ * 压缩上传的图片，兼顾高清阅读与快速加载
+ */
+export function compressImageFile(file, maxWidth = 1400, quality = 0.84) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('图片读取失败'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片解析失败'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        const mime = file.type === 'image/png' && file.size < 250 * 1024 ? 'image/png' : 'image/jpeg';
+        const dataUrl = canvas.toDataURL(mime, quality);
+        resolve({ dataUrl, width, height, mime });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * 将文章 HTML 转为带内联样式的纯 HTML（可直接粘贴到微信公众号/知乎/邮件，保留排版）
+ */
+export function buildInlineStyledHtml(articleHtml, themeId = 'wechat-classic') {
+  const theme = ARTICLE_THEMES.find((t) => t.id === themeId) || ARTICLE_THEMES[0];
+  const accent = theme.accent;
+  const doc = new DOMParser().parseFromString(`<div>${articleHtml}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  root.setAttribute(
+    'style',
+    `font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.85;letter-spacing:0.03em;color:#333333;`
+  );
+
+  root.querySelectorAll('p').forEach((el) => {
+    el.setAttribute('style', 'margin:0 0 18px;line-height:1.85;color:#333333;');
+  });
+  root.querySelectorAll('h1').forEach((el) => {
+    el.setAttribute('style', `font-size:22px;font-weight:700;color:#191919;margin:28px 0 14px;padding-bottom:6px;border-bottom:2px solid ${accent}22;`);
+  });
+  root.querySelectorAll('h2').forEach((el) => {
+    el.setAttribute('style', `font-size:19px;font-weight:700;color:#191919;margin:26px 0 12px;padding-left:10px;border-left:3.5px solid ${accent};`);
+  });
+  root.querySelectorAll('h3').forEach((el) => {
+    el.setAttribute('style', 'font-size:17px;font-weight:700;color:#191919;margin:22px 0 10px;');
+  });
+  root.querySelectorAll('blockquote').forEach((el) => {
+    el.setAttribute('style', `margin:20px 0;padding:12px 16px;background:#f7f8fa;border-left:3.5px solid ${accent};border-radius:0 6px 6px 0;color:#555555;font-size:15px;`);
+  });
+  root.querySelectorAll('.wx-callout').forEach((el) => {
+    el.setAttribute('style', `margin:20px 0;padding:14px 16px;background:#f5f9f6;border:1px solid ${accent}44;border-radius:8px;font-size:15px;color:#333333;`);
+  });
+  root.querySelectorAll('img').forEach((el) => {
+    el.setAttribute('style', 'max-width:100%;height:auto;border-radius:6px;display:block;margin:16px auto;');
+  });
+  root.querySelectorAll('hr').forEach((el) => {
+    el.setAttribute('style', 'border:none;border-top:1px solid #e5e7eb;margin:28px 0;');
+  });
+  return root.outerHTML;
+}
+
+/**
+ * 将文章 HTML 转为干净的 Markdown 文本（用于备份导出）
+ */
+export function htmlToMarkdown(article) {
+  const doc = new DOMParser().parseFromString(article.contentHtml || '', 'text/html');
+  const lines = [];
+  lines.push(`# ${article.title || '未命名文章'}`);
+  lines.push('');
+  const meta = [
+    article.author ? `作者：${article.author}` : '',
+    article.collection ? `合集：${article.collection}` : '',
+    article.publishedAt ? `时间：${formatDate(article.publishedAt)}` : '',
+  ].filter(Boolean);
+  if (meta.length) {
+    lines.push(`> ${meta.join(' · ')}`);
+    lines.push('');
+  }
+
+  const walk = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    const tag = node.tagName.toLowerCase();
+    const inner = Array.from(node.childNodes).map(walk).join('');
+    switch (tag) {
+      case 'h1': return `# ${inner.trim()}\n\n`;
+      case 'h2': return `## ${inner.trim()}\n\n`;
+      case 'h3': return `### ${inner.trim()}\n\n`;
+      case 'p': return inner.trim() ? `${inner.trim()}\n\n` : '';
+      case 'strong':
+      case 'b': return `**${inner}**`;
+      case 'em':
+      case 'i': return `*${inner}*`;
+      case 'code': return node.parentElement?.tagName.toLowerCase() === 'pre' ? inner : `\`${inner}\``;
+      case 'pre': return `\`\`\`\n${node.textContent.trim()}\n\`\`\`\n\n`;
+      case 'blockquote': return `${inner.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\n`;
+      case 'hr': return `---\n\n`;
+      case 'br': return '\n';
+      case 'a': return `[${inner}](${node.getAttribute('href') || ''})`;
+      case 'img': return `![${node.getAttribute('alt') || '图片'}](${node.getAttribute('src') || ''})\n\n`;
+      case 'ul': return `${Array.from(node.children).map((li) => `- ${walk(li).trim()}`).join('\n')}\n\n`;
+      case 'ol': return `${Array.from(node.children).map((li, i) => `${i + 1}. ${walk(li).trim()}`).join('\n')}\n\n`;
+      case 'li': return inner;
+      case 'figure': {
+        const img = node.querySelector('img');
+        const cap = node.querySelector('figcaption')?.textContent?.trim() || '';
+        return img ? `![${cap || '图片'}](${img.getAttribute('src') || ''})${cap ? `\n*${cap}*` : ''}\n\n` : '';
+      }
+      default: return `${inner}\n\n`;
+    }
+  };
+
+  const bodyMd = Array.from(doc.body.childNodes).map(walk).join('').replace(/\n{3,}/g, '\n\n').trim();
+  lines.push(bodyMd);
+  return lines.join('\n');
+}

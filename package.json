@@ -1,0 +1,10 @@
+{
+  "name": "ink-press",
+  "version": "1.0.0",
+  "private": true,
+  "description": "个人微信公众号风格写作与发布平台（GitHub + Vercel 零构建部署）",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}
