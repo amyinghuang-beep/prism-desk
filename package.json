@@ -1,8 +1,8 @@
 {
-  "name": "ink-press",
+  "name": "prism-desk",
   "version": "1.0.0",
   "private": true,
-  "description": "个人微信公众号风格写作与发布平台（GitHub + Vercel 零构建部署）",
+  "description": "三棱镜台（prism-desk）— 认知公式化，决策诗歌化，执行格式化",
   "type": "module",
   "engines": {
     "node": ">=20"

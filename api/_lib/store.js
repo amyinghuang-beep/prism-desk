@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
 
 export const DEFAULT_SETTINGS = {
-  siteName: '三棱镜台 Prism Desk',
+  siteName: '三棱镜台',
   authorName: 'ANYING',
   bio: '认知公式化，决策诗歌化，执行格式化。',
   avatarText: '△',
   avatarColor: '#7d5233',
   avatarUrl: '',
   defaultTheme: 'warm-paper',
-  footerNote: '三棱镜台 Prism Desk · 认知公式化 · 决策诗歌化 · 执行格式化',
+  footerNote: '三棱镜台 · 认知公式化 · 决策诗歌化 · 执行格式化',
   collections: ['认知公式化', '决策诗歌化', '执行格式化'],
 };
 
@@ -16,7 +16,7 @@ const SEED_ARTICLES = [
   {
     id: 'anying-manifesto',
     title: '认知公式化，决策诗歌化，执行格式化',
-    summary: '把混沌的世界压缩成可计算的公式，把关键的选择写进克制的诗行，再把日常的行动落入稳定的格式。这是三棱镜台 Prism Desk 的写作坐标系。',
+    summary: '把混沌的世界压缩成可计算的公式，把关键的选择写进克制的诗行，再把日常的行动落入稳定的格式。这是三棱镜台的写作坐标系。',
     author: 'ANYING',
     collection: '认知公式化',
     tags: ['认知公式化', '决策诗歌化', '执行格式化'],
@@ -33,7 +33,7 @@ const SEED_ARTICLES = [
     createdAt: new Date(Date.now() - 1000 * 60 * 60 * 36).toISOString(),
     updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
     publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-    contentHtml: `<p>大多数人的内耗，源于三件事混在了一起：用情绪去理解世界，用焦虑去做选择，用临时起意去执行。</p><p><strong>三棱镜台 Prism Desk</strong> 像一座思想三棱镜，试图把这三层彻底分光拆开，让每一层都回到它最锋利的形态。</p><h2>一、认知公式化</h2><div class="wx-formula-card"><div class="wx-formula-label">认知公式 · FORMULA</div><div class="wx-formula-expr">清醒度 = 有效结构 ÷ 情绪噪音</div></div><h2>二、决策诗歌化</h2><div class="wx-poem-block"><p>凡事问归处，</p><p>不与噪音争；</p><p>该舍一念断，</p><p>既行步步生。</p></div><h2>三、执行格式化</h2><div class="wx-protocol-card"><div class="wx-protocol-title">执行协议 · PROTOCOL</div><ol><li><strong>定界</strong>：明确每次行动的唯一目标与截止边界；</li><li><strong>成模</strong>：把高频动作沉淀为固定模板与检查清单；</li><li><strong>复盘</strong>：用客观记录替代事后自责，反哺下一条公式。</li></ol></div>`,
+    contentHtml: `<p>大多数人的内耗，源于三件事混在了一起：用情绪去理解世界，用焦虑去做选择，用临时起意去执行。</p><p><strong>三棱镜台</strong> 像一座思想三棱镜，试图把这三层彻底分光拆开，让每一层都回到它最锋利的形态。</p><h2>一、认知公式化</h2><div class="wx-formula-card"><div class="wx-formula-label">认知公式 · FORMULA</div><div class="wx-formula-expr">清醒度 = 有效结构 ÷ 情绪噪音</div></div><h2>二、决策诗歌化</h2><div class="wx-poem-block"><p>凡事问归处，</p><p>不与噪音争；</p><p>该舍一念断，</p><p>既行步步生。</p></div><h2>三、执行格式化</h2><div class="wx-protocol-card"><div class="wx-protocol-title">执行协议 · PROTOCOL</div><ol><li><strong>定界</strong>：明确每次行动的唯一目标与截止边界；</li><li><strong>成模</strong>：把高频动作沉淀为固定模板与检查清单；</li><li><strong>复盘</strong>：用客观记录替代事后自责，反哺下一条公式。</li></ol></div>`,
   },
 ];
 

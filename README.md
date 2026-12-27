@@ -1,4 +1,4 @@
-# 三棱镜台 Prism Desk
+# 三棱镜台（GitHub / Vercel 仓库名：`prism-desk`）
 
 > 认知公式化，决策诗歌化，执行格式化。
 
@@ -39,16 +39,16 @@ python3 dev_server.py
 ## 部署到 GitHub + Vercel（约 3 分钟）
 
 ### 第 1 步：推送到 GitHub
-在 GitHub 上新建一个空仓库（例如 `ink-press`），然后在本项目目录执行：
+在 GitHub 上新建一个空仓库 `prism-desk`，然后在本项目目录执行：
 
 ```bash
-git remote add origin https://github.com/你的用户名/ink-press.git
+git remote add origin https://github.com/你的用户名/prism-desk.git
 git branch -M main
 git push -u origin main
 ```
 
 ### 第 2 步：导入到 Vercel
-1. 登录 [Vercel Dashboard](https://vercel.com/new)，点击 **Import Git Repository** 选择 `ink-press`。
+1. 登录 [Vercel Dashboard](https://vercel.com/new)，点击 **Import Git Repository** 选择 `prism-desk`。
 2. **Framework Preset** 选 `Other`（默认即可，无需构建命令），点击 **Deploy**。
 
 ### 第 3 步：连接云端数据库与设置后台密码
