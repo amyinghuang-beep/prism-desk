@@ -31,8 +31,20 @@ import { initFontZoom } from './font-zoom.js';
 
 const TEXT_COLORS = [
   '#433224', '#6b5542', '#927c68', '#7d5233', '#a64928', '#946f2c',
-  '#2e7d52', '#365f8c', '#5b4b8a', '#b8443a', '#332418', '#b46924',
+  '#2e7d52', '#365f8c', '#5b4b8a', '#b8443a', '#1f1f1f', '#b46924',
+  '#0f766e', '#1d4ed8', '#be185d', '#65a30d', '#7c2d12', '#64748b',
 ];
+
+const HIGHLIGHT_COLORS = [
+  '#f5df9d', '#fde2c4', '#fadce2', '#d7f2e3', '#d8ecfa', '#e8e0fa',
+  '#eae2d3', '#fef08a', '#fed7aa', '#fbcfe8', '#bbf7d0', '#bae6fd',
+];
+
+const FONT_SIZE_PRESETS = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32];
+
+let currentTextColor = '#7d5233';
+let currentHighlightColor = '#f5df9d';
+let currentFontSizePx = 16;
 
 const SLASH_COMMANDS = [
   { id: 'formula', icon: 'ƒ', label: '认知公式卡', desc: '将复杂思考凝练为可复用公式' },
@@ -443,6 +455,190 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
   }
 }
 
+// ===== 自定义字号、文字颜色与高亮工具 =====
+function normalizeHex(raw, fallback = '#7d5233') {
+  let s = String(raw || '').trim();
+  if (!s) return fallback;
+  if (!s.startsWith('#')) s = `#${s}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    s = `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+  }
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback;
+}
+
+function closeAllToolPopovers() {
+  const ids = ['fontSizePopover', 'colorPopover', 'highlightPopover', 'moreActionsMenu'];
+  ids.forEach((id) => {
+    const el = $(id);
+    if (el) el.hidden = true;
+  });
+}
+
+function updateFontSizeUi(px) {
+  currentFontSizePx = px;
+  const badge = $('fontSizeBadge');
+  if (badge) badge.textContent = `${px}px`;
+  const input = $('customFontSizeInput');
+  if (input && document.activeElement !== input) input.value = String(px);
+  $('fontSizePresets')?.querySelectorAll('.fontsize-chip').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.size) === px);
+  });
+}
+
+function applyFontSize(rawPx) {
+  const px = Math.min(64, Math.max(10, Math.round(Number(rawPx) || 16)));
+  const emStr = `${(px / 16).toFixed(4)}em`;
+  restoreSelection();
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+
+  if (sel.isCollapsed) {
+    const span = document.createElement('span');
+    span.setAttribute('data-font-size', String(px));
+    span.style.fontSize = emStr;
+    const zws = document.createTextNode('\u200B');
+    span.appendChild(zws);
+    const range = sel.getRangeAt(0);
+    range.insertNode(span);
+    const nextRange = document.createRange();
+    nextRange.setStart(zws, 1);
+    nextRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nextRange);
+  } else {
+    document.execCommand('fontSize', false, '7');
+    const fonts = Array.from(editorCanvas.querySelectorAll('font[size="7"]'));
+    let lastSpan = null;
+    fonts.forEach((fontEl) => {
+      const span = document.createElement('span');
+      span.setAttribute('data-font-size', String(px));
+      span.style.fontSize = emStr;
+      while (fontEl.firstChild) span.appendChild(fontEl.firstChild);
+      fontEl.replaceWith(span);
+      lastSpan = span;
+    });
+    if (lastSpan) {
+      const r = document.createRange();
+      r.selectNodeContents(lastSpan);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+  }
+  saveSelection();
+  updateFontSizeUi(px);
+  markDirty();
+}
+
+function resetFontSize() {
+  applyFontSize(16);
+}
+
+function updateTextColorUi(hex) {
+  currentTextColor = hex;
+  const ind = $('textColorIndicator');
+  if (ind) ind.style.borderBottomColor = hex;
+  const picker = $('customTextColorInput');
+  if (picker) picker.value = hex;
+  const hexInput = $('customTextHexInput');
+  if (hexInput && document.activeElement !== hexInput) hexInput.value = hex;
+}
+
+function applyTextColor(rawHex) {
+  const hex = normalizeHex(rawHex, currentTextColor);
+  restoreSelection();
+  document.execCommand('foreColor', false, hex);
+  saveSelection();
+  updateTextColorUi(hex);
+  markDirty();
+}
+
+function resetTextColor() {
+  applyTextColor('#433224');
+}
+
+function updateHighlightColorUi(hex) {
+  currentHighlightColor = hex;
+  const ind = $('highlightIndicator');
+  if (ind) ind.style.background = hex;
+  const picker = $('customHighlightColorInput');
+  if (picker) picker.value = hex;
+  const hexInput = $('customHighlightHexInput');
+  if (hexInput && document.activeElement !== hexInput) hexInput.value = hex;
+}
+
+function applyHighlightColor(rawHex) {
+  const hex = normalizeHex(rawHex, currentHighlightColor);
+  restoreSelection();
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+
+  if (sel.isCollapsed) {
+    const mark = document.createElement('mark');
+    mark.setAttribute('data-highlight', '1');
+    mark.style.backgroundColor = hex;
+    const zws = document.createTextNode('\u200B');
+    mark.appendChild(zws);
+    const range = sel.getRangeAt(0);
+    range.insertNode(mark);
+    const nextRange = document.createRange();
+    nextRange.setStart(zws, 1);
+    nextRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nextRange);
+  } else {
+    const ok = document.execCommand('hiliteColor', false, hex);
+    if (!ok) document.execCommand('backColor', false, hex);
+    editorCanvas.querySelectorAll('span[style*="background"]').forEach((el) => {
+      if (el.style.backgroundColor && el.style.backgroundColor !== 'transparent') {
+        el.setAttribute('data-highlight', '1');
+        el.style.padding = '1px 3px';
+        el.style.borderRadius = '3px';
+      }
+    });
+  }
+  saveSelection();
+  updateHighlightColorUi(hex);
+  markDirty();
+}
+
+function clearHighlight() {
+  restoreSelection();
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount) {
+    let node = sel.anchorNode;
+    while (node && node !== editorCanvas) {
+      if (node.nodeType === Node.ELEMENT_NODE && node.tagName.toLowerCase() === 'mark') {
+        const parent = node.parentNode;
+        while (node.firstChild) parent.insertBefore(node.firstChild, node);
+        node.remove();
+        break;
+      }
+      node = node.parentNode;
+    }
+  }
+  document.execCommand('hiliteColor', false, 'transparent');
+  saveSelection();
+  markDirty();
+}
+
+function syncToolbarFromSelection() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || !editorCanvas.contains(sel.anchorNode)) return;
+  let el = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+  let foundPx = 16;
+  while (el && el !== editorCanvas) {
+    if (el.hasAttribute('data-font-size')) {
+      const n = Number(el.getAttribute('data-font-size'));
+      if (Number.isFinite(n)) {
+        foundPx = n;
+        break;
+      }
+    }
+    el = el.parentElement;
+  }
+  updateFontSizeUi(foundPx);
+}
+
 // ===== 编辑器排版动作 =====
 function execEditorAction(action) {
   restoreSelection();
@@ -466,13 +662,7 @@ function execEditorAction(action) {
       document.execCommand('insertOrderedList');
       break;
     case 'highlight': {
-      const sel = window.getSelection();
-      const text = sel ? sel.toString() : '';
-      if (text) {
-        insertHtmlAtCaret(`<mark>${escapeHtml(text)}</mark>`);
-      } else {
-        insertHtmlAtCaret(`<mark>重点内容</mark>&nbsp;`);
-      }
+      applyHighlightColor(currentHighlightColor);
       return;
     }
     case 'blockquote': {
@@ -561,12 +751,16 @@ function runAutoFormat() {
     if (node.nodeType === Node.ELEMENT_NODE) {
       const tag = node.tagName.toLowerCase();
       if (tag === 'pre' || tag === 'code') return;
-      // 清除粘贴带入的杂乱 font-family / font-size / background-color
+      // 清除粘贴带入的杂乱样式，但保留用户主动设置的字号（data-font-size）与高亮（mark / data-highlight）
       if (node.hasAttribute('style')) {
         node.style.fontFamily = '';
-        node.style.fontSize = '';
         node.style.lineHeight = '';
-        node.style.backgroundColor = '';
+        if (!node.hasAttribute('data-font-size')) {
+          node.style.fontSize = '';
+        }
+        if (tag !== 'mark' && !node.hasAttribute('data-highlight')) {
+          node.style.backgroundColor = '';
+        }
         if (!node.getAttribute('style')?.trim()) node.removeAttribute('style');
       }
       Array.from(node.childNodes).forEach(walk);
@@ -884,7 +1078,43 @@ function bindEvents() {
 
   $('autoFormatBtn').addEventListener('click', runAutoFormat);
 
-  // 颜色选择器
+  // ===== 字号选择器（预设 + 任意自定义 px） =====
+  const fontSizePopover = $('fontSizePopover');
+  $('fontSizePresets').innerHTML = FONT_SIZE_PRESETS.map(
+    (sz) => `<button type="button" class="fontsize-chip ${sz === 16 ? 'active' : ''}" data-size="${sz}">${sz}</button>`
+  ).join('');
+  $('fontSizePickerBtn').addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    saveSelection();
+    const willOpen = fontSizePopover.hidden;
+    closeAllToolPopovers();
+    fontSizePopover.hidden = !willOpen;
+  });
+  $('fontSizePresets').querySelectorAll('.fontsize-chip').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      applyFontSize(Number(btn.dataset.size));
+      fontSizePopover.hidden = true;
+    });
+  });
+  $('applyCustomFontSizeBtn').addEventListener('click', () => {
+    applyFontSize($('customFontSizeInput').value);
+    fontSizePopover.hidden = true;
+  });
+  $('customFontSizeInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyFontSize($('customFontSizeInput').value);
+      fontSizePopover.hidden = true;
+    }
+  });
+  $('resetFontSizeBtn').addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    resetFontSize();
+    fontSizePopover.hidden = true;
+  });
+
+  // ===== 文字颜色选择器（18 色预设 + 取色器 + HEX 自定义） =====
   const colorPopover = $('colorPopover');
   $('colorGrid').innerHTML = TEXT_COLORS.map(
     (c) => `<button type="button" class="color-swatch" style="background:${c};" data-color="${c}" title="${c}"></button>`
@@ -892,19 +1122,92 @@ function bindEvents() {
   $('textColorBtn').addEventListener('mousedown', (e) => {
     e.preventDefault();
     saveSelection();
-    colorPopover.hidden = !colorPopover.hidden;
+    const willOpen = colorPopover.hidden;
+    closeAllToolPopovers();
+    colorPopover.hidden = !willOpen;
   });
   $('colorGrid').querySelectorAll('.color-swatch').forEach((sw) => {
     sw.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      restoreSelection();
-      document.execCommand('foreColor', false, sw.dataset.color);
+      applyTextColor(sw.dataset.color);
       colorPopover.hidden = true;
-      markDirty();
     });
   });
+  $('customTextColorInput').addEventListener('input', (e) => {
+    const hex = normalizeHex(e.target.value, currentTextColor);
+    $('customTextHexInput').value = hex;
+    updateTextColorUi(hex);
+  });
+  $('customTextColorInput').addEventListener('change', (e) => {
+    applyTextColor(e.target.value);
+  });
+  $('applyCustomTextColorBtn').addEventListener('click', () => {
+    applyTextColor($('customTextHexInput').value);
+    colorPopover.hidden = true;
+  });
+  $('customTextHexInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyTextColor($('customTextHexInput').value);
+      colorPopover.hidden = true;
+    }
+  });
+  $('resetTextColorBtn').addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    resetTextColor();
+    colorPopover.hidden = true;
+  });
+
+  // ===== 高亮颜色选择器（12 色护眼预设 + 取色器 + HEX 自定义 + 清除） =====
+  const highlightPopover = $('highlightPopover');
+  $('highlightGrid').innerHTML = HIGHLIGHT_COLORS.map(
+    (c) => `<button type="button" class="color-swatch" style="background:${c};" data-hcolor="${c}" title="${c}"></button>`
+  ).join('');
+  $('highlightColorBtn').addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    saveSelection();
+    const willOpen = highlightPopover.hidden;
+    closeAllToolPopovers();
+    highlightPopover.hidden = !willOpen;
+  });
+  $('highlightGrid').querySelectorAll('.color-swatch').forEach((sw) => {
+    sw.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      applyHighlightColor(sw.dataset.hcolor);
+      highlightPopover.hidden = true;
+    });
+  });
+  $('customHighlightColorInput').addEventListener('input', (e) => {
+    const hex = normalizeHex(e.target.value, currentHighlightColor);
+    $('customHighlightHexInput').value = hex;
+    updateHighlightColorUi(hex);
+  });
+  $('customHighlightColorInput').addEventListener('change', (e) => {
+    applyHighlightColor(e.target.value);
+  });
+  $('applyCustomHighlightBtn').addEventListener('click', () => {
+    applyHighlightColor($('customHighlightHexInput').value);
+    highlightPopover.hidden = true;
+  });
+  $('customHighlightHexInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyHighlightColor($('customHighlightHexInput').value);
+      highlightPopover.hidden = true;
+    }
+  });
+  $('clearHighlightBtn').addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    clearHighlight();
+    highlightPopover.hidden = true;
+  });
+
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.color-picker-wrap')) colorPopover.hidden = true;
+    if (!e.target.closest('.tb-popover-wrap')) {
+      fontSizePopover.hidden = true;
+      colorPopover.hidden = true;
+      highlightPopover.hidden = true;
+    }
     if (!e.target.closest('.dropdown-wrap')) $('moreActionsMenu').hidden = true;
   });
 
@@ -915,10 +1218,12 @@ function bindEvents() {
     if (file) handleInsertImageFile(file);
   });
 
-  // 编辑器内容交互（输入、Slash 菜单、Markdown 快捷键、粘贴图片、拖拽图片）
+  // 编辑器内容交互（输入、Slash 菜单、Markdown 快捷键、粘贴图片、拖拽图片；避开中文 IME 组合态）
   editorCanvas.addEventListener('input', (e) => {
     markDirty();
+    if (e.isComposing) return;
     saveSelection();
+    syncToolbarFromSelection();
     if (e.data === '/') {
       openSlashMenu();
     } else if (e.data === ' ') {
@@ -951,10 +1256,12 @@ function bindEvents() {
 
   editorCanvas.addEventListener('mouseup', () => {
     saveSelection();
+    syncToolbarFromSelection();
     setTimeout(updateSelectionBubble, 10);
   });
   editorCanvas.addEventListener('keyup', () => {
     saveSelection();
+    syncToolbarFromSelection();
     updateSelectionBubble();
   });
   document.addEventListener('mousedown', (e) => {
@@ -1155,7 +1462,11 @@ async function loadStudioData() {
 
 async function boot() {
   initFontZoom();
-  window.addEventListener('inkpress:fontscale', autoGrowTitle);
+  window.addEventListener('inkpress:fontscale', () => {
+    autoGrowTitle();
+    selectionBubble.hidden = true;
+    closeSlashMenu();
+  });
   if (window.innerWidth <= 960) {
     $('studioSidebar').classList.add('collapsed');
   }

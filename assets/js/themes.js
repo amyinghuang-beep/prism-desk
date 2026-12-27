@@ -311,6 +311,16 @@ export function buildInlineStyledHtml(articleHtml, themeId = 'wechat-classic') {
   root.querySelectorAll('img').forEach((el) => {
     el.setAttribute('style', 'max-width:100%;height:auto;border-radius:6px;display:block;margin:16px auto;');
   });
+  root.querySelectorAll('span[data-font-size]').forEach((el) => {
+    const px = Number(el.getAttribute('data-font-size'));
+    if (Number.isFinite(px) && px >= 10 && px <= 64) {
+      el.style.fontSize = `${px}px`;
+    }
+  });
+  root.querySelectorAll('mark').forEach((el) => {
+    const bg = el.style.backgroundColor || '#f5df9d';
+    el.setAttribute('style', `background-color:${bg};padding:1px 4px;border-radius:3px;`);
+  });
   root.querySelectorAll('hr').forEach((el) => {
     el.setAttribute('style', 'border:none;border-top:1px solid #e5e7eb;margin:28px 0;');
   });

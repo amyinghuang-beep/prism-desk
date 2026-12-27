@@ -1,4 +1,4 @@
-// 全局双指捏合 / 触控板缩放 / 键盘快捷键 字体自适应缩放（保持版面重排，不产生横向溢出）
+// 全局双指捏合 / 触控板缩放 / 键盘快捷键 字体自适应缩放（不打断打字光标、不触发 IME 冲突、平滑重排）
 
 const STORAGE_KEY = 'inkpress_font_scale_v1';
 const MIN_SCALE = 0.75;
@@ -19,7 +19,9 @@ function roundScale(val) {
 }
 
 function applyScale(scale, { showHud = false, persist = true } = {}) {
-  currentScale = roundScale(clamp(scale, MIN_SCALE, MAX_SCALE));
+  const next = roundScale(clamp(scale, MIN_SCALE, MAX_SCALE));
+  if (next === currentScale && !showHud) return;
+  currentScale = next;
   document.documentElement.style.setProperty('--font-scale', String(currentScale));
   window.dispatchEvent(new CustomEvent('inkpress:fontscale', { detail: { scale: currentScale } }));
 
@@ -47,6 +49,11 @@ function ensureHud() {
     <button type="button" class="font-zoom-val" data-zoom-reset="1" title="点击恢复默认 100%">100%</button>
     <button type="button" class="font-zoom-btn" data-zoom-step="0.1" title="放大字体">A+</button>
   `;
+  // 防止点击缩放浮标按钮时抢走编辑器焦点导致打字中断或手机键盘收起
+  hudEl.addEventListener('mousedown', (e) => e.preventDefault());
+  hudEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') e.preventDefault();
+  });
   hudEl.addEventListener('click', (e) => {
     const stepBtn = e.target.closest('[data-zoom-step]');
     const resetBtn = e.target.closest('[data-zoom-reset]');
@@ -101,16 +108,19 @@ export function initFontZoom() {
 
   let gestureActive = false;
   let gestureStartScale = 1;
+  let lastGestureTs = 0;
 
-  // 1. Mac 触控板双指捏合（Chrome / Edge / Electron / WebView 触发 ctrlKey + wheel）
+  // 1. Mac 触控板双指捏合 / Ctrl+滚轮（对单步增量限幅，避免跳变，并与 Safari gesture 去重）
   window.addEventListener(
     'wheel',
     (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      // 触控板捏合 deltaY 较小且平滑，放大因子让手势跟手自然
-      const delta = -e.deltaY * 0.0075;
-      applyScale(currentScale + delta, { showHud: true });
+      if (gestureActive || Date.now() - lastGestureTs < 120) return;
+      const rawDelta = -e.deltaY * 0.005;
+      const smoothDelta = clamp(rawDelta, -0.08, 0.08);
+      if (Math.abs(smoothDelta) < 0.002) return;
+      applyScale(currentScale + smoothDelta, { showHud: true });
     },
     { passive: false }
   );
@@ -121,6 +131,7 @@ export function initFontZoom() {
     (e) => {
       e.preventDefault();
       gestureActive = true;
+      lastGestureTs = Date.now();
       gestureStartScale = currentScale;
     },
     { passive: false }
@@ -131,6 +142,7 @@ export function initFontZoom() {
     (e) => {
       if (!gestureActive) return;
       e.preventDefault();
+      lastGestureTs = Date.now();
       applyScale(gestureStartScale * (e.scale || 1), { showHud: true });
     },
     { passive: false }
@@ -138,9 +150,10 @@ export function initFontZoom() {
 
   window.addEventListener('gestureend', () => {
     gestureActive = false;
+    lastGestureTs = Date.now();
   });
 
-  // 3. 手机 / 平板触摸屏双指捏合（Android / iOS 通用 Touch Events）
+  // 3. 手机 / 平板触摸屏双指捏合（兼容 Android / iOS，不干扰单指打字与滚动）
   let touchStartDist = 0;
   let touchStartScale = 1;
 
@@ -165,7 +178,7 @@ export function initFontZoom() {
     'touchmove',
     (e) => {
       if (gestureActive) return;
-      if (e.touches.length === 2 && touchStartDist > 12) {
+      if (e.touches.length === 2 && touchStartDist > 16) {
         e.preventDefault();
         const dist = getTouchDist(e.touches);
         const ratio = dist / touchStartDist;
@@ -185,16 +198,18 @@ export function initFontZoom() {
     { passive: true }
   );
 
-  // 4. 键盘快捷键：Cmd/Ctrl + (+ / - / 0) 放大/缩小/重置字体
+  // 4. 键盘快捷键：Cmd/Ctrl + (+ / - / 0) 放大/缩小/重置字体（避开中文输入法拼写态）
   window.addEventListener('keydown', (e) => {
-    if (!(e.metaKey || e.ctrlKey)) return;
-    if (e.key === '=' || e.key === '+') {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const code = e.code;
+    if (e.key === '=' || e.key === '+' || code === 'Equal' || code === 'NumpadAdd') {
       e.preventDefault();
       applyScale(currentScale + 0.1, { showHud: true });
-    } else if (e.key === '-' || e.key === '_') {
+    } else if (e.key === '-' || e.key === '_' || code === 'Minus' || code === 'NumpadSubtract') {
       e.preventDefault();
       applyScale(currentScale - 0.1, { showHud: true });
-    } else if (e.key === '0') {
+    } else if (e.key === '0' || code === 'Digit0' || code === 'Numpad0') {
       e.preventDefault();
       applyScale(1, { showHud: true });
     }

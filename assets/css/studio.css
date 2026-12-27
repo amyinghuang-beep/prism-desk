@@ -134,11 +134,36 @@ body.studio-body {
   background: var(--bg-elevated);
 }
 
-/* 颜色选择器浮层 */
+/* 工具栏弹窗（字号 / 文字颜色 / 高亮颜色） */
+.tb-popover-wrap,
 .color-picker-wrap {
   position: relative;
 }
 
+.tb-dropdown-trigger {
+  border: 1px solid var(--border-light);
+  background: var(--bg-page);
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.tb-dropdown-trigger:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.highlight-indicator {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f5df9d;
+  color: #3a2a1d;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.tb-popover,
 .color-popover {
   position: absolute;
   top: 36px;
@@ -147,32 +172,140 @@ body.studio-body {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  padding: 10px;
-  z-index: 200;
-  width: 186px;
+  padding: 12px;
+  z-index: 260;
+  width: 224px;
 }
 
+.font-size-popover {
+  width: 214px;
+}
+
+.tb-popover[hidden],
 .color-popover[hidden] {
   display: none !important;
+}
+
+.popover-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin-bottom: 8px;
+}
+
+.fontsize-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.fontsize-chip {
+  height: 28px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0;
+  transition: all 120ms ease;
+}
+
+.fontsize-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.fontsize-chip.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fdfaf4;
+}
+
+.custom-input-row,
+.custom-color-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-light);
+}
+
+.popover-input {
+  flex: 1;
+  min-width: 0;
+  height: 29px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.popover-input:focus {
+  border-color: var(--brand);
+}
+
+.hex-input {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.popover-unit {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.native-color-input {
+  width: 30px;
+  height: 29px;
+  padding: 2px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.popover-reset-btn {
+  width: 100%;
+  margin-top: 8px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.popover-reset-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
 }
 
 .color-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+  gap: 7px;
+  margin-bottom: 10px;
 }
 
 .color-swatch {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  border: 1px solid rgba(67, 50, 36, 0.16);
+  border: 1px solid rgba(67, 50, 36, 0.18);
   padding: 0;
-  transition: transform 120ms ease;
+  transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
 .color-swatch:hover {
   transform: scale(1.15);
+  box-shadow: 0 2px 6px rgba(67, 50, 36, 0.22);
 }
 
 /* ====== 主体工作区 ====== */

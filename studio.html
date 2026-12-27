@@ -65,6 +65,24 @@
         <option value="h2">二级标题 H2</option>
         <option value="h3">三级标题 H3</option>
       </select>
+
+      <!-- 字号选择与自定义字号 -->
+      <div class="tb-popover-wrap" id="fontSizePickerWrap">
+        <button type="button" class="tb-btn tb-dropdown-trigger" id="fontSizePickerBtn" title="调整字号（支持自定义像素大小）">
+          <span id="fontSizeBadge">16px</span>
+          <span style="font-size:10px;opacity:.65;">▾</span>
+        </button>
+        <div class="tb-popover font-size-popover" id="fontSizePopover" hidden>
+          <div class="popover-title">选择字号</div>
+          <div class="fontsize-presets" id="fontSizePresets"></div>
+          <div class="custom-input-row">
+            <input type="number" id="customFontSizeInput" class="popover-input" min="10" max="64" step="1" value="16" aria-label="自定义字号" />
+            <span class="popover-unit">px</span>
+            <button type="button" class="btn btn-primary btn-sm" id="applyCustomFontSizeBtn">应用</button>
+          </div>
+          <button type="button" class="popover-reset-btn" id="resetFontSizeBtn">恢复正文默认字号</button>
+        </div>
+      </div>
     </div>
 
     <div class="toolbar-sep"></div>
@@ -74,14 +92,38 @@
       <button type="button" class="tb-btn" data-cmd="italic" title="斜体 (⌘I)"><em>I</em></button>
       <button type="button" class="tb-btn" data-cmd="underline" title="下划线 (⌘U)"><u>U</u></button>
       <button type="button" class="tb-btn" data-cmd="strikeThrough" title="删除线"><s>S</s></button>
-      <button type="button" class="tb-btn" data-action="highlight" title="荧光高亮">高亮</button>
-      <div class="color-picker-wrap">
-        <button type="button" class="tb-btn" id="textColorBtn" title="文字颜色">
-          <span style="border-bottom:2.5px solid #7d5233;line-height:1;">A</span>
+
+      <!-- 文字颜色（预设 + 自定义取色器 + 色值输入） -->
+      <div class="tb-popover-wrap color-picker-wrap">
+        <button type="button" class="tb-btn" id="textColorBtn" title="文字颜色（支持自定义颜色）">
+          <span id="textColorIndicator" style="border-bottom:3px solid #7d5233;line-height:1.05;padding:0 1px;">A</span>
         </button>
-        <div class="color-popover" id="colorPopover" hidden>
-          <div style="font-size:11.5px;color:var(--text-tertiary);margin-bottom:8px;">选择文字颜色</div>
+        <div class="tb-popover color-popover" id="colorPopover" hidden>
+          <div class="popover-title">文字颜色</div>
           <div class="color-grid" id="colorGrid"></div>
+          <div class="custom-color-row">
+            <input type="color" id="customTextColorInput" class="native-color-input" value="#7d5233" title="打开自定义取色盘" />
+            <input type="text" id="customTextHexInput" class="popover-input hex-input" value="#7d5233" maxlength="7" placeholder="#7d5233" aria-label="自定义文字色值" />
+            <button type="button" class="btn btn-primary btn-sm" id="applyCustomTextColorBtn">应用</button>
+          </div>
+          <button type="button" class="popover-reset-btn" id="resetTextColorBtn">恢复默认棕墨</button>
+        </div>
+      </div>
+
+      <!-- 高亮颜色（预设 + 自定义取色器 + 清除高亮） -->
+      <div class="tb-popover-wrap highlight-picker-wrap">
+        <button type="button" class="tb-btn" id="highlightColorBtn" title="荧光高亮颜色（支持自定义颜色）">
+          <span id="highlightIndicator" class="highlight-indicator">高亮</span>
+        </button>
+        <div class="tb-popover color-popover" id="highlightPopover" hidden>
+          <div class="popover-title">高亮底色</div>
+          <div class="color-grid" id="highlightGrid"></div>
+          <div class="custom-color-row">
+            <input type="color" id="customHighlightColorInput" class="native-color-input" value="#f5df9d" title="打开自定义高亮取色盘" />
+            <input type="text" id="customHighlightHexInput" class="popover-input hex-input" value="#f5df9d" maxlength="7" placeholder="#f5df9d" aria-label="自定义高亮色值" />
+            <button type="button" class="btn btn-primary btn-sm" id="applyCustomHighlightBtn">应用</button>
+          </div>
+          <button type="button" class="popover-reset-btn" id="clearHighlightBtn">清除高亮底色</button>
         </div>
       </div>
     </div>
