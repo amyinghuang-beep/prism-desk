@@ -12,9 +12,9 @@
   <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
-  <link rel="stylesheet" href="/assets/css/tokens.css" />
-  <link rel="stylesheet" href="/assets/css/article-themes.css" />
-  <link rel="stylesheet" href="/assets/css/studio.css" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261228c" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228c" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20261228c" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -45,6 +45,7 @@
     </div>
 
     <div class="topbar-right">
+      <button type="button" class="btn btn-sm quick-note-btn" id="quickNoteToggleBtn" title="不离开当前文章，随时写一条小碎念 (Alt+N)">✦ 碎念</button>
       <button type="button" class="btn btn-sm desktop-preview-btn" id="phonePreviewBtn">手机预览</button>
       <div class="dropdown-wrap">
         <button type="button" class="btn btn-sm" id="moreActionsBtn"><span class="desktop-more-label">导出 ▾</span><span class="mobile-more-label">···</span></button>
@@ -400,6 +401,37 @@
     </div>
   </div>
 
-  <script type="module" src="/assets/js/studio.js?v=20261228b"></script>
+  <!-- 写长文时的快捷碎念悬浮小窗（不遮挡、不离开当前文章） -->
+  <aside class="quick-note-window" id="quickNoteWindow" hidden aria-label="快捷记碎念">
+    <div class="quick-note-header">
+      <span class="quick-note-title">✦ 快捷碎念</span>
+      <div class="quick-note-header-actions">
+        <button type="button" class="btn btn-sm btn-ghost" id="quickNoteQuoteBtn" hidden style="height:24px;padding:0 7px;font-size:11.5px;">引用选中</button>
+        <a href="/notes.html" target="_blank" class="quick-note-link">全部碎念 ↗</a>
+        <button type="button" class="btn btn-ghost btn-icon" id="closeQuickNoteBtn" style="width:26px;height:26px;font-size:13px;" title="关闭 (Esc)">✕</button>
+      </div>
+    </div>
+    <form class="quick-note-body" id="quickNoteForm" onsubmit="return false">
+      <textarea
+        id="quickNoteContent"
+        class="quick-note-textarea"
+        rows="4"
+        maxlength="1000"
+        placeholder="写文章时冒出的零散念头，直接落在这里…（⌘ + Enter 立即发布）"
+      ></textarea>
+      <div class="quick-note-tags-row" id="quickNoteTagsRow"></div>
+      <div class="quick-note-footer">
+        <input type="text" id="quickNoteTag" class="form-input quick-note-tag-input" maxlength="16" placeholder="标签（选填）" />
+        <span class="quick-note-count" id="quickNoteCount">0/1000</span>
+        <button type="submit" class="btn btn-primary btn-sm" id="quickNoteSubmitBtn">发布</button>
+      </div>
+    </form>
+    <div class="quick-note-recent" id="quickNoteRecent" hidden>
+      <div class="quick-note-recent-label">最近碎念</div>
+      <div id="quickNoteRecentList"></div>
+    </div>
+  </aside>
+
+  <script type="module" src="/assets/js/studio.js?v=20261228c"></script>
 </body>
 </html>

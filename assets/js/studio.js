@@ -2,10 +2,13 @@ import {
   fetchSettings,
   saveSettings,
   fetchArticles,
+  fetchNotes,
+  addNote,
   flushPendingSync,
   subscribeLiveSync,
   getCachedSettings,
   getCachedArticles,
+  getCachedNotes,
   cacheArticleInstant,
   saveArticleKeepalive,
   saveArticle,
@@ -1018,6 +1021,203 @@ function bindEvents() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       persistCurrentArticle({ silent: false });
+    }
+    if (e.altKey && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      toggleQuickNoteWindow();
+    }
+  });
+
+  // ===== 写文章时的快捷碎念悬浮小窗 =====
+  const QUICK_NOTE_DRAFT_KEY = 'prism_quick_note_draft_v1';
+  const quickNoteWindow = $('quickNoteWindow');
+  const quickNoteToggleBtn = $('quickNoteToggleBtn');
+  const quickNoteContent = $('quickNoteContent');
+  const quickNoteTag = $('quickNoteTag');
+  const quickNoteCount = $('quickNoteCount');
+  const quickNoteSubmitBtn = $('quickNoteSubmitBtn');
+  const quickNoteQuoteBtn = $('quickNoteQuoteBtn');
+  let quickNoteSubmitting = false;
+  let quickNotesCache = [];
+
+  const saveQuickNoteDraft = () => {
+    try {
+      const c = quickNoteContent.value;
+      const t = quickNoteTag.value;
+      if (c.trim()) {
+        localStorage.setItem(QUICK_NOTE_DRAFT_KEY, JSON.stringify({ content: c, tag: t, at: Date.now() }));
+      } else {
+        localStorage.removeItem(QUICK_NOTE_DRAFT_KEY);
+      }
+    } catch {}
+  };
+
+  const restoreQuickNoteDraft = () => {
+    try {
+      const raw = localStorage.getItem(QUICK_NOTE_DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d?.content && !quickNoteContent.value) {
+        quickNoteContent.value = d.content;
+        if (d.tag) quickNoteTag.value = d.tag;
+        quickNoteCount.textContent = `${quickNoteContent.value.length}/1000`;
+      }
+    } catch {}
+  };
+
+  const renderQuickNoteExtras = (notesList = []) => {
+    quickNotesCache = Array.isArray(notesList) ? notesList : [];
+    const existingTags = [...new Set(quickNotesCache.map((n) => n.tag).filter(Boolean))];
+    const chips = [...new Set([...existingTags, '闪念', '观察', '阅读'])].slice(0, 5);
+    const tagsRow = $('quickNoteTagsRow');
+    tagsRow.innerHTML = chips
+      .map((t) => `<button type="button" class="quick-note-tag-chip" data-qn-tag="${escapeHtml(t)}"># ${escapeHtml(t)}</button>`)
+      .join('');
+    tagsRow.querySelectorAll('.quick-note-tag-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        quickNoteTag.value = btn.dataset.qnTag;
+        saveQuickNoteDraft();
+        quickNoteContent.focus();
+      });
+    });
+
+    const recentWrap = $('quickNoteRecent');
+    const recentList = $('quickNoteRecentList');
+    const top2 = quickNotesCache.slice(0, 2);
+    if (!top2.length) {
+      recentWrap.hidden = true;
+      return;
+    }
+    recentWrap.hidden = false;
+    recentList.innerHTML = top2
+      .map(
+        (n) => `
+        <div class="quick-note-recent-item">
+          <div class="quick-note-recent-meta">
+            ${n.tag ? `<span style="color:var(--brand);font-weight:500;"># ${escapeHtml(n.tag)}</span>` : ''}
+            <span>${formatRelativeDate(n.createdAt)}</span>
+            ${n._pendingSync ? '<span style="color:var(--warning);">· 待同步</span>' : ''}
+          </div>
+          <div class="quick-note-recent-text">${escapeHtml(n.content)}</div>
+        </div>
+      `
+      )
+      .join('');
+  };
+
+  const refreshQuickNotes = async () => {
+    const cached = getCachedNotes();
+    if (cached && cached.length) renderQuickNoteExtras(cached);
+    try {
+      const fresh = await fetchNotes();
+      renderQuickNoteExtras(fresh);
+    } catch {}
+  };
+
+  const openQuickNoteWindow = () => {
+    closeAllToolPopovers();
+    restoreQuickNoteDraft();
+    // 若编辑器里当前选中了文字，提供一键“引用选中”按钮
+    const sel = window.getSelection();
+    const selectedText =
+      sel && !sel.isCollapsed && editorCanvas.contains(sel.anchorNode) ? sel.toString().trim() : '';
+    quickNoteQuoteBtn.hidden = !selectedText;
+    quickNoteQuoteBtn.dataset.quoteText = selectedText.slice(0, 400);
+
+    quickNoteWindow.hidden = false;
+    quickNoteToggleBtn.classList.add('active');
+    refreshQuickNotes();
+    setTimeout(() => quickNoteContent.focus(), 40);
+  };
+
+  const closeQuickNoteWindow = () => {
+    quickNoteWindow.hidden = true;
+    quickNoteToggleBtn.classList.remove('active');
+  };
+
+  const toggleQuickNoteWindow = () => {
+    if (quickNoteWindow.hidden) openQuickNoteWindow();
+    else closeQuickNoteWindow();
+  };
+
+  quickNoteToggleBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleQuickNoteWindow();
+  });
+  $('closeQuickNoteBtn')?.addEventListener('click', closeQuickNoteWindow);
+
+  quickNoteQuoteBtn?.addEventListener('click', () => {
+    const q = quickNoteQuoteBtn.dataset.quoteText || '';
+    if (!q) return;
+    const prefix = quickNoteContent.value.trim() ? `${quickNoteContent.value.trim()}\n\n` : '';
+    quickNoteContent.value = `${prefix}「${q}」\n`.slice(0, 1000);
+    quickNoteCount.textContent = `${quickNoteContent.value.length}/1000`;
+    saveQuickNoteDraft();
+    quickNoteContent.focus();
+  });
+
+  quickNoteContent?.addEventListener('input', () => {
+    quickNoteCount.textContent = `${quickNoteContent.value.length}/1000`;
+    saveQuickNoteDraft();
+  });
+  quickNoteTag?.addEventListener('input', saveQuickNoteDraft);
+
+  const submitQuickNote = async () => {
+    if (quickNoteSubmitting) return;
+    const content = quickNoteContent.value.trim();
+    const tag = quickNoteTag.value.trim();
+    if (!content) {
+      showToast('先写点碎念内容再发布吧', 'info', 1500);
+      quickNoteContent.focus();
+      return;
+    }
+    quickNoteSubmitting = true;
+    quickNoteSubmitBtn.disabled = true;
+    quickNoteSubmitBtn.textContent = '发布中…';
+    try {
+      const nextList = await addNote({ content, tag });
+      quickNoteContent.value = '';
+      quickNoteTag.value = '';
+      quickNoteCount.textContent = '0/1000';
+      try {
+        localStorage.removeItem(QUICK_NOTE_DRAFT_KEY);
+      } catch {}
+      renderQuickNoteExtras(nextList);
+      if (nextList._offlineQueued) {
+        showToast('网络波动，碎念已暂存本机，连网后将自动同步', 'info', 3000);
+      } else {
+        showToast('碎念已发布并同步到首页', 'success', 1800);
+      }
+      quickNoteContent.focus();
+    } catch (err) {
+      if (err.status === 401) {
+        openLoginModal();
+        showToast('请先登录后台后再发布碎念', 'info', 2200);
+      } else {
+        showToast(err.message || '发布失败，文字已保留', 'error', 2800);
+      }
+    } finally {
+      quickNoteSubmitting = false;
+      quickNoteSubmitBtn.disabled = false;
+      quickNoteSubmitBtn.textContent = '发布';
+    }
+  };
+
+  $('quickNoteForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitQuickNote();
+  });
+
+  quickNoteContent?.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitQuickNote();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !quickNoteWindow.hidden) {
+      closeQuickNoteWindow();
     }
   });
 
