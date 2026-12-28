@@ -688,7 +688,7 @@ function getSelectedBlocksInEditor() {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount || !editorCanvas.contains(sel.anchorNode)) return [];
   const range = sel.getRangeAt(0);
-  const blockSelector = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, div:not([class])';
+  const blockSelector = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, section, article, div:not(.wx-formula-card):not(.wx-protocol-card):not(.wx-poem-block):not(.wx-callout):not(.wx-section-badge):not(.wx-img-row):not(.wx-table-wrap):not(.wx-img-slot)';
 
   const findBlock = (node) => {
     if (!node) return null;
@@ -773,13 +773,69 @@ function liftListItemToParagraph(li) {
   return p;
 }
 
-// 解除缩进：退出列表、退出引用块、清除左缩进样式与行首多余空格/制表符
+// 将任意嵌套节点（如 <ul><p>、<li><p>、<blockquote><p>、<div style="margin-left">）干净拆分并提升一层，直到直属 editorCanvas 顶格对齐
+function splitAndLiftOutOfParent(el) {
+  const parent = el?.parentElement;
+  if (!parent || parent === editorCanvas || !parent.parentNode) return el;
+  const grand = parent.parentNode;
+
+  // 若父元素是 <li>，先直接把 <li> 从 <ul>/<ol> 拆出为 <p>
+  if (parent.tagName === 'LI' && (grand.tagName === 'UL' || grand.tagName === 'OL')) {
+    const kids = Array.from(parent.children);
+    if (kids.length <= 1) {
+      return liftListItemToParagraph(parent);
+    }
+  }
+
+  // 把 parent 在 el 处切为 [before] + el + [after]，保证前后兄弟元素结构不乱
+  const siblings = Array.from(parent.childNodes);
+  const idx = siblings.indexOf(el);
+  const before = siblings.slice(0, idx).filter((n) => !(n.nodeType === Node.TEXT_NODE && !n.textContent.trim()));
+  const after = siblings.slice(idx + 1).filter((n) => !(n.nodeType === Node.TEXT_NODE && !n.textContent.trim()));
+
+  let lifted = el;
+  if (el.tagName === 'LI') {
+    const p = document.createElement('p');
+    Array.from(el.childNodes).forEach((ch) => {
+      if (ch.nodeType === Node.ELEMENT_NODE && ch.tagName === 'P') {
+        while (ch.firstChild) p.appendChild(ch.firstChild);
+      } else {
+        p.appendChild(ch);
+      }
+    });
+    if (!p.childNodes.length) p.innerHTML = '<br>';
+    lifted = p;
+  }
+
+  if (!before.length && !after.length) {
+    grand.insertBefore(lifted, parent);
+    parent.remove();
+  } else if (!before.length) {
+    el.remove();
+    grand.insertBefore(lifted, parent);
+  } else if (!after.length) {
+    el.remove();
+    grand.insertBefore(lifted, parent.nextSibling);
+  } else {
+    const cloneAfter = document.createElement(parent.tagName.toLowerCase());
+    if (parent.className) cloneAfter.className = parent.className;
+    after.forEach((n) => cloneAfter.appendChild(n));
+    el.remove();
+    grand.insertBefore(lifted, parent.nextSibling);
+    grand.insertBefore(cloneAfter, lifted.nextSibling);
+  }
+  return lifted;
+}
+
+// 解除缩进：彻底跳出任何 <ul>/<ol>/<li>/<blockquote>/<dl>/<dd>/嵌套 <div> 等缩进容器直达顶格，并清除左缩进样式与行首空白
 function stripLeadingIndent(el) {
   if (!el) return;
   if (el.hasAttribute('style')) {
     el.style.marginLeft = '';
     el.style.paddingLeft = '';
     el.style.textIndent = '';
+    el.style.marginInlineStart = '';
+    el.style.paddingInlineStart = '';
     if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
   }
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -789,68 +845,101 @@ function stripLeadingIndent(el) {
   }
 }
 
+const PROTECTED_PRISM_CONTAINERS = '.wx-formula-card, .wx-protocol-card, .wx-poem-block, .wx-callout, .wx-table-wrap, figure, .wx-img-row';
+
+function getLeafSelectedBlocksInEditor() {
+  const raw = getSelectedBlocksInEditor();
+  if (raw.length <= 1) return raw;
+  // 若选区同时命中的既有外层容器（如 <li>/<blockquote>/<div>）又有里面的 <p>，只保留最内层具体段落块，避免重复处理
+  return raw.filter((el) => !raw.some((other) => other !== el && el.contains(other)));
+}
+
 function outdentAtSelection({ silent = false } = {}) {
   restoreSelection();
-  const blocks = getSelectedBlocksInEditor();
+  const blocks = getLeafSelectedBlocksInEditor();
   if (!blocks.length) return false;
 
   let changed = false;
-  let lastTarget = null;
+  const liftedTargets = [];
 
   blocks.forEach((blk) => {
+    if (!editorCanvas.contains(blk)) return;
     let target = blk;
-    // 1. 退出列表项 <li>
+
+    // 1. 若位于 <li> 里且仅此一项，直接从列表提升为 <p>
     if (target.tagName === 'LI') {
       target = liftListItemToParagraph(target);
       changed = true;
     }
-    // 2. 退出引用块 <blockquote>
-    const bq = target.tagName === 'BLOCKQUOTE' ? target : target.closest('blockquote');
-    if (bq && editorCanvas.contains(bq) && bq.parentNode) {
-      if (target === bq) {
-        const innerPs = Array.from(bq.children);
-        if (innerPs.length) {
-          innerPs.forEach((ch) => {
-            stripLeadingIndent(ch);
-            bq.parentNode.insertBefore(ch, bq);
-            lastTarget = ch;
-          });
-          bq.remove();
-          changed = true;
-          return;
-        }
-        const p = document.createElement('p');
-        while (bq.firstChild) p.appendChild(bq.firstChild);
-        bq.replaceWith(p);
-        target = p;
-        changed = true;
-      } else {
-        bq.parentNode.insertBefore(target, bq.nextSibling);
-        if (!bq.textContent.trim() && !bq.querySelector('img')) bq.remove();
-        changed = true;
-      }
+
+    // 2. 只要还嵌套在任何非三棱镜卡片的父容器里（<ul>/<ol>/<li>/<blockquote>/<dl>/<dd>/<div>/<section> 等），一路拆分提升到 editorCanvas 直接子级！
+    let safety = 0;
+    while (
+      target &&
+      target.parentElement &&
+      target.parentElement !== editorCanvas &&
+      !target.parentElement.matches?.(PROTECTED_PRISM_CONTAINERS) &&
+      safety < 12
+    ) {
+      target = splitAndLiftOutOfParent(target);
+      changed = true;
+      safety += 1;
     }
-    // 3. 清除内联缩进样式与行首全角/半角缩进空格
-    const beforeText = target.textContent;
-    const hadIndentStyle = Boolean(target.style?.marginLeft || target.style?.paddingLeft || target.style?.textIndent);
-    stripLeadingIndent(target);
-    if (hadIndentStyle || target.textContent !== beforeText) changed = true;
-    lastTarget = target;
+
+    // 若提升出来的是非三棱镜专属卡片的 <div>/<blockquote>/<dd>/<section>/<article>，统一转为标准顶格 <p>（连带外部残留 class 一起清掉）
+    const isPrismCard = target?.className && /\bwx-/.test(target.className);
+    if (
+      target &&
+      target.parentElement === editorCanvas &&
+      !isPrismCard &&
+      ['DIV', 'BLOCKQUOTE', 'DD', 'DT', 'SECTION', 'ARTICLE'].includes(target.tagName)
+    ) {
+      const p = document.createElement('p');
+      while (target.firstChild) p.appendChild(target.firstChild);
+      if (!p.childNodes.length) p.innerHTML = '<br>';
+      target.replaceWith(p);
+      target = p;
+      changed = true;
+    }
+
+    // 3. 清除内联缩进样式与行首全角/半角/制表符空白
+    if (target) {
+      const beforeText = target.textContent;
+      const hadIndentStyle = Boolean(
+        target.style?.marginLeft ||
+          target.style?.paddingLeft ||
+          target.style?.textIndent ||
+          target.style?.marginInlineStart ||
+          target.style?.paddingInlineStart
+      );
+      stripLeadingIndent(target);
+      if (hadIndentStyle || target.textContent !== beforeText) changed = true;
+      liftedTargets.push(target);
+    }
   });
 
-  if (lastTarget && editorCanvas.contains(lastTarget)) {
-    const sel = window.getSelection();
-    const r = document.createRange();
-    r.selectNodeContents(lastTarget);
-    r.collapse(false);
-    sel.removeAllRanges();
-    sel.addRange(r);
-    saveSelection();
+  if (liftedTargets.length) {
+    const first = liftedTargets[0];
+    const last = liftedTargets[liftedTargets.length - 1];
+    if (editorCanvas.contains(first) && editorCanvas.contains(last)) {
+      const sel = window.getSelection();
+      const r = document.createRange();
+      if (liftedTargets.length === 1) {
+        r.selectNodeContents(last);
+        r.collapse(false);
+      } else {
+        r.setStart(first, 0);
+        r.setEnd(last, last.childNodes.length);
+      }
+      sel.removeAllRanges();
+      sel.addRange(r);
+      saveSelection();
+    }
   }
   syncToolbarFromSelection();
   if (changed) {
     markDirty();
-    if (!silent) showToast('已取消缩进', 'success', 1400);
+    if (!silent) showToast('已取消缩进并恢复顶格对齐', 'success', 1500);
   } else if (!silent) {
     showToast('当前行已经是顶格对齐了', 'info', 1400);
   }
@@ -861,7 +950,7 @@ function outdentAtSelection({ silent = false } = {}) {
 function setBlockTag(targetTag) {
   const tag = ['p', 'h1', 'h2', 'h3'].includes(targetTag) ? targetTag : 'p';
   restoreSelection();
-  const blocks = getSelectedBlocksInEditor();
+  const blocks = getLeafSelectedBlocksInEditor();
   if (!blocks.length) {
     editorCanvas.focus();
     const el = document.createElement(tag);
@@ -881,9 +970,21 @@ function setBlockTag(targetTag) {
 
   const created = [];
   blocks.forEach((blk) => {
+    if (!editorCanvas.contains(blk)) return;
     let cur = blk;
     if (cur.tagName === 'LI') {
       cur = liftListItemToParagraph(cur);
+    }
+    let safety = 0;
+    while (
+      cur &&
+      cur.parentElement &&
+      cur.parentElement !== editorCanvas &&
+      !cur.parentElement.matches?.(PROTECTED_PRISM_CONTAINERS) &&
+      safety < 10
+    ) {
+      cur = splitAndLiftOutOfParent(cur);
+      safety += 1;
     }
     if (cur.tagName === 'BLOCKQUOTE') {
       const firstP = cur.querySelector('p');
@@ -940,7 +1041,7 @@ function clearFormatAtSelection() {
     document.execCommand('removeFormat');
   }
   outdentAtSelection({ silent: true });
-  const blocks = getSelectedBlocksInEditor();
+  const blocks = getLeafSelectedBlocksInEditor();
   blocks.forEach((blk) => {
     const plain = blk.textContent || '';
     const p = document.createElement('p');
@@ -1668,6 +1769,12 @@ function normalizePastedContent(html, plainText) {
  * 一键排版美化：中英文/数字间自动加空格、清理多余空行与杂乱粘贴样式
  */
 function runAutoFormat() {
+  // 自动修复旧文章里被错误嵌在 <ul>/<ol> 直接子级的 <p>（无圆点却整块右缩进）
+  Array.from(editorCanvas.querySelectorAll('ul > p, ol > p')).forEach((p) => {
+    if (!p.closest('.wx-protocol-card, .wx-callout')) {
+      splitAndLiftOutOfParent(p);
+    }
+  });
   normalizeBareDivsToParagraphs(editorCanvas);
   // 把旧文章中混入的段内 <br> 软换行拆成标准独立 <p>，彻底消除段距忽近忽远
   Array.from(editorCanvas.querySelectorAll(':scope > p')).forEach((p) => {
@@ -2806,14 +2913,14 @@ function bindEvents() {
       e.preventDefault();
       const cleaned = normalizePastedContent(htmlData, textData);
       if (cleaned.html || cleaned.text) {
-        // 如果当前停在空的列表项/引用块里再粘贴，先自动退出缩进，避免新粘进来的内容跟着上一行缩进！
+        // 如果当前停在任何缩进容器（<ul>/<ol>/<li>/<blockquote>/嵌套 <div>）里粘贴多段，或当前行是空的，先自动退出缩进到顶格！
         const sel = window.getSelection();
         if (sel && sel.rangeCount) {
           const anchorEl = sel.anchorNode.nodeType === Node.ELEMENT_NODE
             ? sel.anchorNode
             : sel.anchorNode.parentElement;
-          const indented = anchorEl?.closest?.('li, blockquote');
-          if (indented && editorCanvas.contains(indented) && !indented.textContent.trim()) {
+          const indented = anchorEl?.closest?.('ul, ol, li, blockquote, dd, dl');
+          if (indented && editorCanvas.contains(indented) && (!cleaned.inline || !anchorEl.textContent?.trim())) {
             saveSelection();
             outdentAtSelection({ silent: true });
           }
