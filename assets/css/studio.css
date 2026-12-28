@@ -1033,6 +1033,61 @@ body.studio-body {
   background: rgba(251, 248, 241, 0.16);
 }
 
+.bubble-dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bubble-heading-trigger {
+  display: inline-flex;
+  align-items: center;
+}
+
+.bubble-submenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 118px;
+  background: #433224;
+  border: 1px solid rgba(251, 248, 241, 0.14);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 570;
+}
+
+.bubble-submenu[hidden] {
+  display: none !important;
+}
+
+.bubble-sub-item {
+  border: none;
+  background: transparent;
+  color: #fbf8f1;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 120ms ease;
+}
+
+.bubble-sub-item:hover {
+  background: rgba(251, 248, 241, 0.16);
+}
+
+.bubble-sub-item.active {
+  background: #8f5f3b;
+  color: #fffdf9;
+  font-weight: 600;
+}
+
 /* 下拉菜单 */
 .dropdown-wrap {
   position: relative;

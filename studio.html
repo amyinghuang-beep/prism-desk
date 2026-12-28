@@ -12,9 +12,9 @@
   <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
-  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261228g" />
-  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228g" />
-  <link rel="stylesheet" href="/assets/css/studio.css?v=20261228g" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261228i" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228i" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20261228i" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -322,7 +322,17 @@
     <button type="button" class="bubble-btn" data-bcmd="italic"><em>I</em></button>
     <button type="button" class="bubble-btn" data-bcmd="underline"><u>U</u></button>
     <button type="button" class="bubble-btn" data-baction="highlight">高亮</button>
-    <button type="button" class="bubble-btn" data-baction="h2">H2</button>
+    <div class="bubble-dropdown-wrap" id="bubbleHeadingWrap">
+      <button type="button" class="bubble-btn bubble-heading-trigger" id="bubbleHeadingBtn" title="切换段落格式（正文 / H1 / H2 / H3）">
+        <span id="bubbleHeadingLabel">正文</span><span style="font-size:10px;opacity:.75;margin-left:2px;">▾</span>
+      </button>
+      <div class="bubble-submenu" id="bubbleHeadingMenu" hidden>
+        <button type="button" class="bubble-sub-item" data-bblock="p">正文</button>
+        <button type="button" class="bubble-sub-item" data-bblock="h1">一级标题 H1</button>
+        <button type="button" class="bubble-sub-item" data-bblock="h2">二级标题 H2</button>
+        <button type="button" class="bubble-sub-item" data-bblock="h3">三级标题 H3</button>
+      </div>
+    </div>
     <button type="button" class="bubble-btn" data-baction="link">链接</button>
   </div>
 
@@ -454,6 +464,6 @@
     </div>
   </aside>
 
-  <script type="module" src="/assets/js/studio.js?v=20261228h"></script>
+  <script type="module" src="/assets/js/studio.js?v=20261228i"></script>
 </body>
 </html>

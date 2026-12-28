@@ -716,16 +716,43 @@ function getSelectedBlocksInEditor() {
   }
 
   const startBlock = findBlock(range.startContainer);
-  const endBlock = findBlock(range.endContainer);
+  let endBlock = findBlock(range.endContainer);
+
+  // 关键修复：三击选中整段或拖选到行尾时，浏览器常把 range.endContainer 落到“下一段”的偏移 0 处。
+  // 此时下一段实际选中字数为 0，必须排除掉，绝不能把下一段顺带改成标题！
+  if (!range.collapsed && endBlock && endBlock !== startBlock) {
+    try {
+      const probe = document.createRange();
+      probe.selectNodeContents(endBlock);
+      probe.setEnd(range.endContainer, range.endOffset);
+      if (probe.toString().length === 0) {
+        endBlock = null;
+      }
+    } catch {}
+  }
+
   if (!startBlock && !endBlock) return [];
-  if (startBlock === endBlock && startBlock) return [startBlock];
+  if (startBlock && (!endBlock || startBlock === endBlock)) return [startBlock];
 
   const allBlocks = Array.from(editorCanvas.querySelectorAll(blockSelector)).filter(
     (b) => !b.closest('.wx-formula-card, .wx-protocol-card, .wx-poem-block, .wx-callout, figure')
   );
   const touched = allBlocks.filter((b) => {
     try {
-      return range.intersectsNode(b);
+      if (!range.intersectsNode(b)) return false;
+      // 再次精确校验：如果该块的实际重叠部分为空（如刚好擦到下一段开头 offset=0），排除之
+      if (!range.collapsed && b !== startBlock) {
+        const bRange = document.createRange();
+        bRange.selectNodeContents(b);
+        if (range.compareBoundaryPoints(Range.END_TO_START, bRange) === 0) return false;
+        if (b.contains(range.endContainer)) {
+          const tail = document.createRange();
+          tail.selectNodeContents(b);
+          tail.setEnd(range.endContainer, range.endOffset);
+          if (tail.toString().length === 0) return false;
+        }
+      }
+      return true;
     } catch {
       return false;
     }
@@ -950,7 +977,39 @@ function outdentAtSelection({ silent = false } = {}) {
 function setBlockTag(targetTag) {
   const tag = ['p', 'h1', 'h2', 'h3'].includes(targetTag) ? targetTag : 'p';
   restoreSelection();
-  const blocks = getLeafSelectedBlocksInEditor();
+  let blocks = getLeafSelectedBlocksInEditor();
+
+  // 如果当前段落里混有 <br> 软换行，且只选中了其中一行，先按 <br> 拆成独立段落再只改选中的那一行！
+  const selBefore = window.getSelection();
+  if (blocks.length === 1 && blocks[0].tagName === 'P' && blocks[0].querySelector('br')) {
+    const p = blocks[0];
+    const parts = p.innerHTML.split(/<br\s*\/?>/i).map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      const selText = (selBefore?.toString() || '').trim();
+      let targetIdx = 0;
+      if (selText) {
+        const foundIdx = parts.findIndex((htmlPart) => {
+          const tmp = document.createElement('div');
+          tmp.innerHTML = htmlPart;
+          return (tmp.textContent || '').includes(selText);
+        });
+        if (foundIdx >= 0) targetIdx = foundIdx;
+      } else if (selBefore && selBefore.rangeCount) {
+        const pre = document.createRange();
+        pre.selectNodeContents(p);
+        pre.setEnd(selBefore.anchorNode, selBefore.anchorOffset);
+        targetIdx = Math.min(parts.length - 1, pre.cloneContents().querySelectorAll('br').length);
+      }
+      const splitPs = parts.map((htmlPart) => {
+        const np = document.createElement('p');
+        np.innerHTML = htmlPart;
+        p.parentNode.insertBefore(np, p);
+        return np;
+      });
+      p.remove();
+      blocks = [splitPs[targetIdx]];
+    }
+  }
   if (!blocks.length) {
     editorCanvas.focus();
     const el = document.createElement(tag);
@@ -1086,6 +1145,14 @@ function syncToolbarFromSelection() {
   if (blockSelect && document.activeElement !== blockSelect) {
     blockSelect.value = foundBlock;
   }
+  const bubbleHeadingLabel = $('bubbleHeadingLabel');
+  if (bubbleHeadingLabel) {
+    const labelMap = { p: '正文', h1: 'H1', h2: 'H2', h3: 'H3' };
+    bubbleHeadingLabel.textContent = labelMap[foundBlock] || '正文';
+  }
+  $('bubbleHeadingMenu')?.querySelectorAll('[data-bblock]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.bblock === foundBlock);
+  });
 }
 
 // ===== 编辑器排版动作 =====
@@ -1942,17 +2009,22 @@ function updateSelectionBubble() {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !editorCanvas.contains(sel.anchorNode)) {
     selectionBubble.hidden = true;
+    const bm = $('bubbleHeadingMenu');
+    if (bm) bm.hidden = true;
     return;
   }
   const text = sel.toString().trim();
   if (!text) {
     selectionBubble.hidden = true;
+    const bm = $('bubbleHeadingMenu');
+    if (bm) bm.hidden = true;
     return;
   }
   saveSelection();
+  syncToolbarFromSelection();
   const rect = sel.getRangeAt(0).getBoundingClientRect();
   selectionBubble.hidden = false;
-  const bw = selectionBubble.offsetWidth || 210;
+  const bw = selectionBubble.offsetWidth || 230;
   selectionBubble.style.left = `${Math.max(12, Math.min(window.innerWidth - bw - 12, rect.left + rect.width / 2 - bw / 2))}px`;
   selectionBubble.style.top = `${Math.max(10, rect.top - 44)}px`;
 }
@@ -2845,6 +2917,12 @@ function bindEvents() {
   document.addEventListener('mousedown', (e) => {
     if (!e.target.closest('#selectionBubble') && !e.target.closest('#editorCanvas')) {
       selectionBubble.hidden = true;
+      const bm = $('bubbleHeadingMenu');
+      if (bm) bm.hidden = true;
+    }
+    if (!e.target.closest('#bubbleHeadingWrap')) {
+      const bm = $('bubbleHeadingMenu');
+      if (bm) bm.hidden = true;
     }
     if (!e.target.closest('#slashMenu')) closeSlashMenu();
     if (
@@ -2889,6 +2967,23 @@ function bindEvents() {
       e.preventDefault();
       selectionBubble.hidden = true;
       execEditorAction(btn.dataset.baction);
+    });
+  });
+
+  // 悬浮气泡里的「正文 / H1 / H2 / H3」格式下拉选择器
+  $('bubbleHeadingBtn')?.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menu = $('bubbleHeadingMenu');
+    if (menu) menu.hidden = !menu.hidden;
+  });
+  $('bubbleHeadingMenu')?.querySelectorAll('[data-bblock]').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      $('bubbleHeadingMenu').hidden = true;
+      selectionBubble.hidden = true;
+      setBlockTag(btn.dataset.bblock);
     });
   });
 
