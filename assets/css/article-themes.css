@@ -27,11 +27,13 @@
   margin-top: 0;
 }
 
-.wx-article-body p {
-  margin: 0 0 1.25em;
+.wx-article-body p,
+.wx-article-body > div:not([class]) {
+  margin: 0 0 0.9em;
 }
 
-.wx-article-body p:empty {
+.wx-article-body p:empty,
+.wx-article-body > div:not([class]):empty {
   min-height: 1.2em;
 }
 

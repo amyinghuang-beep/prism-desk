@@ -12,9 +12,9 @@
   <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
-  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261228e" />
-  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228e" />
-  <link rel="stylesheet" href="/assets/css/studio.css?v=20261228e" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261228f" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228f" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20261228f" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -141,6 +141,7 @@
       <button type="button" class="tb-btn" data-cmd="justifyRight" title="右对齐">右</button>
       <button type="button" class="tb-btn" data-cmd="insertUnorderedList" title="无序列表">• 列表</button>
       <button type="button" class="tb-btn" data-cmd="insertOrderedList" title="有序列表">1. 列表</button>
+      <button type="button" class="tb-btn" data-action="outdent" id="outdentBtn" title="取消缩进 / 退出列表或引用 (Shift+Tab)">⇤ 取消缩进</button>
     </div>
 
     <div class="toolbar-sep"></div>
@@ -161,7 +162,7 @@
 
     <div class="toolbar-group">
       <button type="button" class="tb-btn" id="autoFormatBtn" title="一键优化中英文间距与空段落">✨ 一键排版</button>
-      <button type="button" class="tb-btn" data-cmd="removeFormat" title="清除选中文字格式">清除格式</button>
+      <button type="button" class="tb-btn" data-action="clearFormat" title="清除选中文字格式、标题与缩进，恢复默认正文">清除格式</button>
     </div>
   </div>
 
@@ -453,6 +454,6 @@
     </div>
   </aside>
 
-  <script type="module" src="/assets/js/studio.js?v=20261228e"></script>
+  <script type="module" src="/assets/js/studio.js?v=20261228f"></script>
 </body>
 </html>

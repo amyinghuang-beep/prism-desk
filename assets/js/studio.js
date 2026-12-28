@@ -348,6 +348,7 @@ function loadArticleIntoEditor(article) {
   commentsCheck.checked = article.allowComments !== false;
 
   editorCanvas.innerHTML = article.contentHtml || '<p><br></p>';
+  normalizeBareDivsToParagraphs(editorCanvas);
   editorCanvas.setAttribute('data-theme', article.theme || siteSettings.defaultTheme || 'warm-paper');
 
   const isPub = article.status === 'published';
@@ -404,6 +405,7 @@ function getCleanEditorHtml() {
   const clone = editorCanvas.cloneNode(true);
   clone.querySelectorAll('.wx-img-resize-handle, .wx-img-size-badge').forEach((el) => el.remove());
   clone.querySelectorAll('.is-img-selected').forEach((el) => el.classList.remove('is-img-selected'));
+  normalizeBareDivsToParagraphs(clone);
   // 若有未填入第 2 张图的并排占位槽，保存时自动还原为干净单图
   clone.querySelectorAll('.wx-img-row').forEach((row) => {
     row.querySelectorAll('.wx-img-slot').forEach((s) => s.remove());
@@ -668,22 +670,320 @@ function clearHighlight() {
   markDirty();
 }
 
+// ===== 统一段落结构：把浏览器偶发生成的裸 <div> 转为标准 <p>，避免行距忽近忽远 =====
+function normalizeBareDivsToParagraphs(root) {
+  if (!root) return;
+  Array.from(root.children).forEach((el) => {
+    if (el.tagName === 'DIV' && !el.className) {
+      const p = document.createElement('p');
+      while (el.firstChild) p.appendChild(el.firstChild);
+      if (!p.childNodes.length) p.innerHTML = '<br>';
+      el.replaceWith(p);
+    }
+  });
+}
+
+function getSelectedBlocksInEditor() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || !editorCanvas.contains(sel.anchorNode)) return [];
+  const range = sel.getRangeAt(0);
+  const blockSelector = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, div:not([class])';
+
+  const findBlock = (node) => {
+    if (!node) return null;
+    if (node === editorCanvas) return null;
+    let cur = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    while (cur && cur !== editorCanvas) {
+      if (cur.matches?.(blockSelector)) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  };
+
+  // 若光标直接落在 editorCanvas 下的裸文本节点里，先就地包进 <p>
+  if (range.startContainer.parentNode === editorCanvas && range.startContainer.nodeType === Node.TEXT_NODE) {
+    const textNode = range.startContainer;
+    const p = document.createElement('p');
+    editorCanvas.insertBefore(p, textNode);
+    p.appendChild(textNode);
+    const nr = document.createRange();
+    nr.setStart(textNode, Math.min(range.startOffset, textNode.length));
+    nr.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nr);
+    return [p];
+  }
+
+  const startBlock = findBlock(range.startContainer);
+  const endBlock = findBlock(range.endContainer);
+  if (!startBlock && !endBlock) return [];
+  if (startBlock === endBlock && startBlock) return [startBlock];
+
+  const allBlocks = Array.from(editorCanvas.querySelectorAll(blockSelector)).filter(
+    (b) => !b.closest('.wx-formula-card, .wx-protocol-card, .wx-poem-block, .wx-callout, figure')
+  );
+  const touched = allBlocks.filter((b) => {
+    try {
+      return range.intersectsNode(b);
+    } catch {
+      return false;
+    }
+  });
+  return touched.length ? touched : [startBlock || endBlock].filter(Boolean);
+}
+
+// 将 <li> 从 <ul>/<ol> 中干净提升为顶层 <p>（若在列表中间则自动把列表一分为二）
+function liftListItemToParagraph(li) {
+  const list = li?.parentElement;
+  if (!list || (list.tagName !== 'UL' && list.tagName !== 'OL') || !list.parentNode) return li;
+  const p = document.createElement('p');
+  Array.from(li.childNodes).forEach((ch) => {
+    // 避免浏览器把 <p> 嵌进 <li> 导致提升后出现 <p><p> 嵌套
+    if (ch.nodeType === Node.ELEMENT_NODE && ch.tagName === 'P') {
+      while (ch.firstChild) p.appendChild(ch.firstChild);
+    } else {
+      p.appendChild(ch);
+    }
+  });
+  if (!p.childNodes.length) p.innerHTML = '<br>';
+
+  const items = Array.from(list.children);
+  const idx = items.indexOf(li);
+  const before = items.slice(0, idx);
+  const after = items.slice(idx + 1);
+  const parent = list.parentNode;
+
+  if (!before.length && !after.length) {
+    parent.insertBefore(p, list);
+    list.remove();
+  } else if (!before.length) {
+    li.remove();
+    parent.insertBefore(p, list);
+  } else if (!after.length) {
+    li.remove();
+    parent.insertBefore(p, list.nextSibling);
+  } else {
+    const newList = document.createElement(list.tagName.toLowerCase());
+    after.forEach((item) => newList.appendChild(item));
+    li.remove();
+    parent.insertBefore(p, list.nextSibling);
+    parent.insertBefore(newList, p.nextSibling);
+  }
+  return p;
+}
+
+// 解除缩进：退出列表、退出引用块、清除左缩进样式与行首多余空格/制表符
+function stripLeadingIndent(el) {
+  if (!el) return;
+  if (el.hasAttribute('style')) {
+    el.style.marginLeft = '';
+    el.style.paddingLeft = '';
+    el.style.textIndent = '';
+    if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
+  }
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const firstText = walker.nextNode();
+  if (firstText && firstText.nodeValue) {
+    firstText.nodeValue = firstText.nodeValue.replace(/^[\t\u00A0\u3000 ]+/, '');
+  }
+}
+
+function outdentAtSelection({ silent = false } = {}) {
+  restoreSelection();
+  const blocks = getSelectedBlocksInEditor();
+  if (!blocks.length) return false;
+
+  let changed = false;
+  let lastTarget = null;
+
+  blocks.forEach((blk) => {
+    let target = blk;
+    // 1. 退出列表项 <li>
+    if (target.tagName === 'LI') {
+      target = liftListItemToParagraph(target);
+      changed = true;
+    }
+    // 2. 退出引用块 <blockquote>
+    const bq = target.tagName === 'BLOCKQUOTE' ? target : target.closest('blockquote');
+    if (bq && editorCanvas.contains(bq) && bq.parentNode) {
+      if (target === bq) {
+        const innerPs = Array.from(bq.children);
+        if (innerPs.length) {
+          innerPs.forEach((ch) => {
+            stripLeadingIndent(ch);
+            bq.parentNode.insertBefore(ch, bq);
+            lastTarget = ch;
+          });
+          bq.remove();
+          changed = true;
+          return;
+        }
+        const p = document.createElement('p');
+        while (bq.firstChild) p.appendChild(bq.firstChild);
+        bq.replaceWith(p);
+        target = p;
+        changed = true;
+      } else {
+        bq.parentNode.insertBefore(target, bq.nextSibling);
+        if (!bq.textContent.trim() && !bq.querySelector('img')) bq.remove();
+        changed = true;
+      }
+    }
+    // 3. 清除内联缩进样式与行首全角/半角缩进空格
+    const beforeText = target.textContent;
+    const hadIndentStyle = Boolean(target.style?.marginLeft || target.style?.paddingLeft || target.style?.textIndent);
+    stripLeadingIndent(target);
+    if (hadIndentStyle || target.textContent !== beforeText) changed = true;
+    lastTarget = target;
+  });
+
+  if (lastTarget && editorCanvas.contains(lastTarget)) {
+    const sel = window.getSelection();
+    const r = document.createRange();
+    r.selectNodeContents(lastTarget);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    saveSelection();
+  }
+  syncToolbarFromSelection();
+  if (changed) {
+    markDirty();
+    if (!silent) showToast('已取消缩进', 'success', 1400);
+  } else if (!silent) {
+    showToast('当前行已经是顶格对齐了', 'info', 1400);
+  }
+  return changed;
+}
+
+// 100% 可靠的标题/正文切换（彻底取代浏览器不稳定的 execCommand('formatBlock')）
+function setBlockTag(targetTag) {
+  const tag = ['p', 'h1', 'h2', 'h3'].includes(targetTag) ? targetTag : 'p';
+  restoreSelection();
+  const blocks = getSelectedBlocksInEditor();
+  if (!blocks.length) {
+    editorCanvas.focus();
+    const el = document.createElement(tag);
+    el.innerHTML = '<br>';
+    editorCanvas.appendChild(el);
+    const sel = window.getSelection();
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    saveSelection();
+    syncToolbarFromSelection();
+    markDirty();
+    return;
+  }
+
+  const created = [];
+  blocks.forEach((blk) => {
+    let cur = blk;
+    if (cur.tagName === 'LI') {
+      cur = liftListItemToParagraph(cur);
+    }
+    if (cur.tagName === 'BLOCKQUOTE') {
+      const firstP = cur.querySelector('p');
+      if (firstP) cur = firstP;
+    }
+    const next = document.createElement(tag);
+    while (cur.firstChild) next.appendChild(cur.firstChild);
+    if (!next.childNodes.length) next.innerHTML = '<br>';
+
+    // 切换为标题时，清掉内部可能覆盖标题大小的字号 span，确保标题样式立刻生效
+    if (tag !== 'p') {
+      next.querySelectorAll('span[style], font').forEach((sp) => {
+        sp.removeAttribute('data-font-size');
+        if (sp.style) {
+          sp.style.fontSize = '';
+          sp.style.fontFamily = '';
+          sp.style.lineHeight = '';
+          if (!sp.getAttribute('style')?.trim()) sp.removeAttribute('style');
+        }
+        if ((sp.tagName === 'SPAN' && sp.attributes.length === 0) || sp.tagName === 'FONT') {
+          while (sp.firstChild) sp.parentNode.insertBefore(sp.firstChild, sp);
+          sp.remove();
+        }
+      });
+    }
+    stripLeadingIndent(next);
+    cur.replaceWith(next);
+    created.push(next);
+  });
+
+  if (created.length) {
+    const sel = window.getSelection();
+    const r = document.createRange();
+    if (created.length === 1) {
+      r.selectNodeContents(created[0]);
+      r.collapse(false);
+    } else {
+      r.setStart(created[0], 0);
+      r.setEnd(created[created.length - 1], created[created.length - 1].childNodes.length);
+    }
+    sel.removeAllRanges();
+    sel.addRange(r);
+    saveSelection();
+  }
+  syncToolbarFromSelection();
+  markDirty();
+}
+
+// 彻底清除格式：同时恢复默认正文段落、移除缩进/列表/标题/颜色/字号/高亮
+function clearFormatAtSelection() {
+  restoreSelection();
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount && !sel.isCollapsed) {
+    document.execCommand('removeFormat');
+  }
+  outdentAtSelection({ silent: true });
+  const blocks = getSelectedBlocksInEditor();
+  blocks.forEach((blk) => {
+    const plain = blk.textContent || '';
+    const p = document.createElement('p');
+    if (plain.trim()) p.textContent = plain.replace(/^[\t\u00A0\u3000 ]+/, '');
+    else p.innerHTML = '<br>';
+    blk.replaceWith(p);
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  });
+  saveSelection();
+  syncToolbarFromSelection();
+  markDirty();
+  showToast('已恢复默认正文格式', 'success', 1500);
+}
+
 function syncToolbarFromSelection() {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount || !editorCanvas.contains(sel.anchorNode)) return;
   let el = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
   let foundPx = 16;
+  let foundBlock = 'p';
+  let foundBlockSet = false;
   while (el && el !== editorCanvas) {
-    if (el.hasAttribute('data-font-size')) {
+    if (foundPx === 16 && el.hasAttribute('data-font-size')) {
       const n = Number(el.getAttribute('data-font-size'));
-      if (Number.isFinite(n)) {
-        foundPx = n;
-        break;
+      if (Number.isFinite(n)) foundPx = n;
+    }
+    if (!foundBlockSet) {
+      const t = el.tagName?.toLowerCase();
+      if (t === 'h1' || t === 'h2' || t === 'h3' || t === 'p') {
+        foundBlock = t;
+        foundBlockSet = true;
       }
     }
     el = el.parentElement;
   }
   updateFontSizeUi(foundPx);
+  const blockSelect = $('blockFormatSelect');
+  if (blockSelect && document.activeElement !== blockSelect) {
+    blockSelect.value = foundBlock;
+  }
 }
 
 // ===== 编辑器排版动作 =====
@@ -691,17 +991,17 @@ function execEditorAction(action) {
   restoreSelection();
   switch (action) {
     case 'h1':
-      document.execCommand('formatBlock', false, '<h1>');
-      break;
     case 'h2':
-      document.execCommand('formatBlock', false, '<h2>');
-      break;
     case 'h3':
-      document.execCommand('formatBlock', false, '<h3>');
-      break;
     case 'p':
-      document.execCommand('formatBlock', false, '<p>');
-      break;
+      setBlockTag(action);
+      return;
+    case 'outdent':
+      outdentAtSelection();
+      return;
+    case 'clearFormat':
+      clearFormatAtSelection();
+      return;
     case 'ul':
       document.execCommand('insertUnorderedList');
       break;
@@ -1111,219 +1411,85 @@ function mergeWithAdjacentFigure(fig) {
 }
 
 /**
- * 将从外部（微信、网页、Notion、备忘录、Word、AI 对话等）粘贴的内容清洗为三棱镜默认排版格式：
- * 去掉外部字体、字号、颜色、背景底色与杂乱行距，只保留干净的段落、标题、列表、引用、加粗、斜体与链接结构。
+ * 复制进来的外部内容自动彻底清除格式，回归三棱镜纯默认正文段落：
+ * - 去掉外部字体、字号、加粗、标题、颜色、底色、列表、引用与任何前导缩进；
+ * - 换行统一转为标准单段 <p>，避免行距忽近忽远；
+ * - 仅保留从三棱镜软件自身内部复制的专属卡片与双图并排结构。
  */
 function normalizePastedContent(html, plainText) {
-  const safePlain = String(plainText || '').replace(/\r\n?/g, '\n');
+  const cleanLine = (s) =>
+    String(s || '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/^[\t\u3000 ]+/, '')
+      .replace(/[ \t]+$/, '');
 
-  const plainToHtml = (txt) => {
-    const trimmed = txt.trim();
-    if (!trimmed) return { html: '', inline: true };
-    if (!txt.includes('\n')) {
-      return { html: escapeHtml(txt), inline: true };
+  // 若是三棱镜内部专属卡片或照片结构，保留该结构
+  if (html && /wx-(?:formula-card|poem-block|protocol-card|callout|section-badge|figure|img-row)/.test(html)) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const internalCard = doc.body.querySelector('.wx-formula-card, .wx-poem-block, .wx-protocol-card, .wx-callout, .wx-section-badge, .wx-img-row, figure.wx-figure');
+    if (internalCard) {
+      return { html: sanitizeArticleHtml(internalCard.outerHTML), inline: false, isInternalCard: true };
     }
-    const paras = txt
-      .split(/\n{2,}|\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    if (paras.length <= 1) {
-      return { html: escapeHtml(paras[0] || trimmed), inline: true };
-    }
-    return {
-      html: paras.map((line) => `<p>${escapeHtml(line)}</p>`).join(''),
-      inline: false,
-    };
-  };
-
-  if (!html || !html.trim()) {
-    return plainToHtml(safePlain);
   }
 
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, 'text/html');
-  const dropTags = new Set([
-    'script', 'style', 'meta', 'link', 'title', 'head', 'iframe', 'object',
-    'embed', 'form', 'input', 'button', 'svg', 'noscript', 'template',
-  ]);
-  const prismClasses = new Set([
-    'wx-formula-card', 'wx-formula-label', 'wx-formula-expr',
-    'wx-poem-block', 'wx-protocol-card', 'wx-protocol-title',
-    'wx-callout', 'wx-section-badge', 'wx-figure', 'wx-img-row', 'wx-img-row-equal',
-  ]);
-  const blockTags = new Set([
-    'p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside',
-    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'ul', 'ol', 'li',
-    'pre', 'hr', 'figure', 'table', 'tr',
-  ]);
-
-  const cleanNode = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return document.createTextNode(node.textContent);
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return null;
-
-    const tag = node.tagName.toLowerCase();
-    if (dropTags.has(tag)) return null;
-
-    // 如果是三棱镜自身专属卡片块（从本软件内复制），保留干净卡片结构但去掉杂乱 style
-    const keptClasses = Array.from(node.classList || []).filter((c) => prismClasses.has(c));
-    if (keptClasses.length) {
-      const clone = document.createElement(tag === 'figure' ? 'figure' : 'div');
-      clone.className = keptClasses.join(' ');
-      if (node.hasAttribute('data-width')) {
-        const w = Math.min(100, Math.max(20, Number(node.getAttribute('data-width')) || 100));
-        clone.setAttribute('data-width', String(w));
-        clone.style.width = `${w}%`;
-      }
-      if (keptClasses.includes('wx-figure') || keptClasses.includes('wx-img-row')) {
-        clone.setAttribute('contenteditable', 'false');
-      }
-      Array.from(node.childNodes).forEach((ch) => {
-        const cleaned = cleanNode(ch);
-        if (cleaned) clone.appendChild(cleaned);
-      });
-      return clone;
-    }
-
-    if (tag === 'br') return document.createElement('br');
-    if (tag === 'hr') return document.createElement('hr');
-
-    if (tag === 'img') {
-      const src = (node.getAttribute('src') || '').trim();
-      if (!src || !/^(https?:\/\/|\/api\/media|\/icons\/|data:image\/)/i.test(src)) return null;
-      const fig = document.createElement('figure');
-      fig.className = 'wx-figure';
-      fig.setAttribute('contenteditable', 'false');
-      const img = document.createElement('img');
-      img.src = src;
-      img.alt = (node.getAttribute('alt') || '配图').slice(0, 60);
-      const cap = document.createElement('figcaption');
-      cap.setAttribute('contenteditable', 'true');
-      fig.appendChild(img);
-      fig.appendChild(cap);
-      return fig;
-    }
-
-    const frag = document.createDocumentFragment();
-    Array.from(node.childNodes).forEach((ch) => {
-      const cleaned = cleanNode(ch);
-      if (cleaned) frag.appendChild(cleaned);
+  let rawText = String(plainText || '').replace(/\r\n?/g, '\n');
+  if (!rawText.trim() && html) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    doc.querySelectorAll('script, style').forEach((n) => n.remove());
+    doc.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    doc.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, tr').forEach((el) => {
+      el.appendChild(document.createTextNode('\n'));
     });
-
-    if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
-      const targetTag = tag === 'h1' ? 'h1' : tag === 'h2' ? 'h2' : 'h3';
-      const el = document.createElement(targetTag);
-      el.appendChild(frag);
-      return el.textContent.trim() ? el : null;
-    }
-
-    if (tag === 'blockquote' || tag === 'ul' || tag === 'ol' || tag === 'li' || tag === 'pre' || tag === 'code') {
-      const el = document.createElement(tag);
-      el.appendChild(frag);
-      return el.textContent.trim() || el.querySelector('img') ? el : null;
-    }
-
-    if (tag === 'strong' || tag === 'b') {
-      const el = document.createElement('strong');
-      el.appendChild(frag);
-      return el.textContent ? el : null;
-    }
-
-    if (tag === 'em' || tag === 'i') {
-      const el = document.createElement('em');
-      el.appendChild(frag);
-      return el.textContent ? el : null;
-    }
-
-    if (tag === 'u') {
-      const el = document.createElement('u');
-      el.appendChild(frag);
-      return el.textContent ? el : null;
-    }
-
-    if (tag === 's' || tag === 'del' || tag === 'strike') {
-      const el = document.createElement('s');
-      el.appendChild(frag);
-      return el.textContent ? el : null;
-    }
-
-    if (tag === 'a') {
-      const href = (node.getAttribute('href') || '').trim();
-      if (href && /^https?:\/\//i.test(href)) {
-        const el = document.createElement('a');
-        el.href = href;
-        el.target = '_blank';
-        el.rel = 'noopener noreferrer';
-        el.appendChild(frag);
-        return el.textContent ? el : null;
-      }
-      return frag;
-    }
-
-    if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article' || tag === 'tr') {
-      // 如果子节点本身已经包含块级元素，则直接透传避免嵌套 <p><p>
-      const hasBlockChild = Array.from(frag.childNodes).some(
-        (c) => c.nodeType === Node.ELEMENT_NODE && blockTags.has(c.tagName.toLowerCase())
-      );
-      if (hasBlockChild) return frag;
-      const p = document.createElement('p');
-      p.appendChild(frag);
-      return p.textContent.trim() || p.querySelector('img') ? p : null;
-    }
-
-    // span / font / 其他外部标签：彻底剥离外壳和样式，只保留纯内容
-    return frag;
-  };
-
-  const container = document.createElement('div');
-  Array.from(doc.body.childNodes).forEach((ch) => {
-    const cleaned = cleanNode(ch);
-    if (cleaned) container.appendChild(cleaned);
-  });
-
-  // 合并孤立的顶层纯文本行（没有包裹在块里的），或判断是否为单行行内粘贴
-  const hasRichBlocks = Boolean(container.querySelector('h1, h2, h3, ul, ol, blockquote, pre, hr, figure, .wx-formula-card, .wx-poem-block, .wx-protocol-card, .wx-callout, .wx-section-badge'));
-  const paragraphs = Array.from(container.querySelectorAll('p'));
-
-  if (!hasRichBlocks && paragraphs.length <= 1) {
-    const inner = paragraphs.length === 1 ? paragraphs[0].innerHTML : container.innerHTML;
-    if (!inner.trim()) return plainToHtml(safePlain);
-    // 如果内部没有 <br> 换行，按行内无缝插入，绝不强行断段
-    if (!/<br\s*\/?>/i.test(inner)) {
-      return { html: inner, inline: true };
-    }
+    rawText = (doc.body.textContent || '').replace(/\r\n?/g, '\n');
   }
 
-  // 把散落在顶层的文本/行内节点打包进 <p>，清理空段
-  const out = document.createElement('div');
-  let inlineBuf = null;
-  const flushInline = () => {
-    if (inlineBuf && (inlineBuf.textContent.trim() || inlineBuf.querySelector('img'))) {
-      out.appendChild(inlineBuf);
-    }
-    inlineBuf = null;
-  };
-  Array.from(container.childNodes).forEach((ch) => {
-    const isBlock = ch.nodeType === Node.ELEMENT_NODE && blockTags.has(ch.tagName.toLowerCase());
-    if (isBlock) {
-      flushInline();
-      out.appendChild(ch);
-    } else {
-      if (!inlineBuf) inlineBuf = document.createElement('p');
-      inlineBuf.appendChild(ch);
-    }
-  });
-  flushInline();
+  if (!rawText.trim()) return { html: '', text: '', inline: true };
 
-  const finalHtml = out.innerHTML.trim();
-  return finalHtml ? { html: finalHtml, inline: false } : plainToHtml(safePlain);
+  // 单行片段：直接纯文本行内粘贴，完全继承当前位置默认格式
+  if (!rawText.includes('\n')) {
+    const single = cleanLine(rawText);
+    return { html: escapeHtml(single), text: single, inline: true };
+  }
+
+  // 多行内容：逐行清洗掉缩进与多余空行，统一生成间距一致的标准 <p> 段落
+  const lines = rawText
+    .split('\n')
+    .map(cleanLine)
+    .filter(Boolean);
+
+  if (lines.length <= 1) {
+    const single = lines[0] || cleanLine(rawText);
+    return { html: escapeHtml(single), text: single, inline: true };
+  }
+
+  return {
+    html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join(''),
+    text: lines.join('\n'),
+    inline: false,
+  };
 }
 
 /**
  * 一键排版美化：中英文/数字间自动加空格、清理多余空行与杂乱粘贴样式
  */
 function runAutoFormat() {
+  normalizeBareDivsToParagraphs(editorCanvas);
+  // 把旧文章中混入的段内 <br> 软换行拆成标准独立 <p>，彻底消除段距忽近忽远
+  Array.from(editorCanvas.querySelectorAll(':scope > p')).forEach((p) => {
+    if (!p.querySelector('br') || p.querySelector('img')) return;
+    if (!p.textContent.trim()) return;
+    const parts = p.innerHTML.split(/<br\s*\/?>/i).map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      parts.forEach((htmlPart) => {
+        const np = document.createElement('p');
+        np.innerHTML = htmlPart;
+        p.parentNode.insertBefore(np, p);
+      });
+      p.remove();
+    }
+  });
   const walk = (node) => {
     if (node.nodeType === Node.TEXT_NODE) {
       let t = node.textContent;
@@ -1978,8 +2144,11 @@ function bindEvents() {
     if (file) await applyCoverFile(file);
   });
 
-  // 格式化工具栏
-  $('blockFormatSelect').addEventListener('change', (e) => {
+  // 格式化工具栏（打开标题下拉框前先保存选区，防止焦点切走导致无法设置标题）
+  const blockSelect = $('blockFormatSelect');
+  blockSelect.addEventListener('mousedown', saveSelection);
+  blockSelect.addEventListener('focus', saveSelection);
+  blockSelect.addEventListener('change', (e) => {
     execEditorAction(e.target.value);
   });
 
@@ -2159,6 +2328,13 @@ function bindEvents() {
     }
   });
 
+  // 强制浏览器 Enter 换行始终生成标准 <p>（绝不混用无边距 <div>，保持行距处处一致）
+  editorCanvas.addEventListener('focus', () => {
+    try {
+      document.execCommand('defaultParagraphSeparator', false, 'p');
+    } catch {}
+  });
+
   editorCanvas.addEventListener('keydown', (e) => {
     if (!slashMenu.hidden) {
       if (e.key === 'ArrowDown') {
@@ -2176,6 +2352,70 @@ function bindEvents() {
         e.preventDefault();
         closeSlashMenu();
       }
+      return;
+    }
+
+    // Shift + Tab 一键取消缩进 / 退出列表或引用
+    if (e.key === 'Tab' && e.shiftKey) {
+      e.preventDefault();
+      saveSelection();
+      outdentAtSelection();
+      return;
+    }
+
+    // Backspace 在列表项或引用块行首时，自动取消缩进变回普通顶格正文
+    if (e.key === 'Backspace' && !e.isComposing) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && sel.isCollapsed) {
+        const range = sel.getRangeAt(0);
+        const anchorEl = range.startContainer.nodeType === Node.ELEMENT_NODE
+          ? range.startContainer
+          : range.startContainer.parentElement;
+        const containerBlock = anchorEl?.closest?.('li, blockquote');
+        if (containerBlock && editorCanvas.contains(containerBlock)) {
+          const pre = document.createRange();
+          pre.selectNodeContents(containerBlock);
+          pre.setEnd(range.startContainer, range.startOffset);
+          if (pre.toString().length === 0) {
+            e.preventDefault();
+            saveSelection();
+            outdentAtSelection({ silent: true });
+            return;
+          }
+        }
+      }
+    }
+
+    // Enter 在空列表项或空引用行时，自动退出缩进回到顶格正文；换行后确保生成标准 <p>
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && sel.isCollapsed) {
+        const anchorEl = sel.anchorNode.nodeType === Node.ELEMENT_NODE
+          ? sel.anchorNode
+          : sel.anchorNode.parentElement;
+        const emptyLiOrBq = anchorEl?.closest?.('li, blockquote');
+        if (emptyLiOrBq && editorCanvas.contains(emptyLiOrBq)) {
+          const curLine = anchorEl.closest('p') || emptyLiOrBq;
+          if (!curLine.textContent.trim() && !curLine.querySelector('img')) {
+            e.preventDefault();
+            saveSelection();
+            outdentAtSelection({ silent: true });
+            return;
+          }
+        }
+      }
+      setTimeout(() => {
+        normalizeBareDivsToParagraphs(editorCanvas);
+        syncToolbarFromSelection();
+      }, 0);
+    }
+  });
+
+  document.addEventListener('selectionchange', () => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && editorCanvas.contains(sel.anchorNode)) {
+      saveSelection();
+      syncToolbarFromSelection();
     }
   });
 
@@ -2372,15 +2612,25 @@ function bindEvents() {
     if (htmlData || textData) {
       e.preventDefault();
       const cleaned = normalizePastedContent(htmlData, textData);
-      if (cleaned.html) {
-        // 纯单行文本直接 insertText，绝不会触发浏览器自动套 <span style="..."> 外壳
-        const isPureInlineText = cleaned.inline && !/<[a-z][\s\S]*>/i.test(cleaned.html);
-        if (isPureInlineText) {
-          const tmp = document.createElement('div');
-          tmp.innerHTML = cleaned.html;
-          document.execCommand('insertText', false, tmp.textContent || '');
+      if (cleaned.html || cleaned.text) {
+        // 如果当前停在空的列表项/引用块里再粘贴，先自动退出缩进，避免新粘进来的内容跟着上一行缩进！
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount) {
+          const anchorEl = sel.anchorNode.nodeType === Node.ELEMENT_NODE
+            ? sel.anchorNode
+            : sel.anchorNode.parentElement;
+          const indented = anchorEl?.closest?.('li, blockquote');
+          if (indented && editorCanvas.contains(indented) && !indented.textContent.trim()) {
+            saveSelection();
+            outdentAtSelection({ silent: true });
+          }
+        }
+
+        if (cleaned.inline && cleaned.text !== undefined) {
+          document.execCommand('insertText', false, cleaned.text);
         } else {
           document.execCommand('insertHTML', false, cleaned.html);
+          normalizeBareDivsToParagraphs(editorCanvas);
           // 清理浏览器在 insertHTML 后可能私自注入的 style <span>
           editorCanvas.querySelectorAll('span[style]').forEach((sp) => {
             if (sp.hasAttribute('data-font-size') || sp.hasAttribute('data-highlight')) return;
@@ -2398,6 +2648,7 @@ function bindEvents() {
           });
         }
         saveSelection();
+        syncToolbarFromSelection();
         markDirty();
       }
     }
