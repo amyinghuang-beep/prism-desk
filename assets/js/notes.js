@@ -1,6 +1,9 @@
 import {
   fetchSettings,
   fetchNotes,
+  flushPendingSync,
+  getPendingSyncSummary,
+  subscribeLiveSync,
   getCachedSettings,
   getCachedNotes,
   addNote,
@@ -11,7 +14,7 @@ import {
   logoutAdmin,
   getServerInfo,
   showToast,
-} from './api.js';
+} from './api.js?v=20261228';
 import { escapeHtml, formatDate, formatRelativeDate } from './themes.js';
 import { initFontZoom } from './font-zoom.js';
 
@@ -79,6 +82,7 @@ function renderArchiveList() {
       <article class="archive-note-item ${n.pinned ? 'pinned' : ''} ${editingNoteId === n.id ? 'editing' : ''}">
         <div class="archive-note-top">
           <div class="archive-note-meta">
+            ${n._pendingSync ? '<span class="pill pill-amber">待同步</span>' : ''}
             ${n.pinned ? '<span class="pill pill-green">置顶</span>' : ''}
             ${n.tag ? `<span class="note-tag-pill"># ${escapeHtml(n.tag)}</span>` : ''}
             <span title="${formatDate(n.createdAt, true)}">${formatRelativeDate(n.createdAt)}</span>
@@ -140,20 +144,47 @@ function openLoginModal() {
   setTimeout(() => $('notesLoginPassword').focus(), 60);
 }
 
-async function loadData() {
+function updateNotesSyncBadge() {
+  const badge = $('notesSyncStatus');
+  if (!badge) return;
+  const info = getServerInfo();
+  const pending = getPendingSyncSummary();
+  if (pending.notes > 0) {
+    badge.textContent = info.offline
+      ? `本机暂存 ${pending.notes} 条，连网后自动同步`
+      : `正在补传 ${pending.notes} 条本机碎念…`;
+    badge.className = 'pill pill-amber';
+  } else if (info.offline) {
+    badge.textContent = '网络波动 · 点击重试';
+    badge.className = 'pill pill-amber';
+  } else if (info.storageMode === 'cloud') {
+    badge.textContent = info.storageLabel ? `${info.storageLabel} 已同步` : '云端已同步';
+    badge.className = 'pill pill-green';
+  } else {
+    badge.textContent = '本地预览';
+    badge.className = 'pill pill-gray';
+  }
+}
+
+async function loadData({ manual = false, skipCache = false } = {}) {
   // 0ms 秒开缓存
-  const cSettings = getCachedSettings();
-  const cNotes = getCachedNotes();
-  if (cNotes) {
-    if (cSettings) {
-      document.title = `写碎念 · ${cSettings.siteName}`;
-      $('notesSiteName').textContent = cSettings.siteName;
+  if (!skipCache) {
+    const cSettings = getCachedSettings();
+    const cNotes = getCachedNotes();
+    if (cNotes) {
+      if (cSettings) {
+        document.title = `写碎念 · ${cSettings.siteName}`;
+        $('notesSiteName').textContent = cSettings.siteName;
+      }
+      allNotes = cNotes;
+      renderQuickTags();
+      renderArchiveList();
+      updateNotesSyncBadge();
     }
-    allNotes = cNotes;
-    renderQuickTags();
-    renderArchiveList();
   }
 
+  // 先自动把任何本机未上传/旧版弱网暂存的碎念无损合并到腾讯云 COS
+  await flushPendingSync({ silent: false }).catch(() => null);
   const [settings, notes] = await Promise.all([fetchSettings(), fetchNotes()]);
   document.title = `写碎念 · ${settings.siteName}`;
   $('notesSiteName').textContent = settings.siteName;
@@ -162,6 +193,8 @@ async function loadData() {
   $('notesLogoutBtn').hidden = !(info.authRequired && info.authenticated);
   renderQuickTags();
   renderArchiveList();
+  updateNotesSyncBadge();
+  if (manual) showToast('已同步云端最新碎念', 'success', 1500);
 }
 
 function bindEvents() {
@@ -177,14 +210,20 @@ function bindEvents() {
     try {
       if (editingNoteId) {
         allNotes = await updateNoteContent(editingNoteId, { content, tag });
-        showToast('碎念修改已保存', 'success', 1600);
+        showToast('碎念修改已同步到云端', 'success', 1600);
       } else {
-        allNotes = await addNote({ content, tag });
-        showToast('碎念已发布到首页右侧栏', 'success', 1800);
+        const nextNotes = await addNote({ content, tag });
+        allNotes = nextNotes;
+        if (nextNotes._offlineQueued) {
+          showToast('网络波动，已暂存本机，连网后会自动同步到云端', 'info', 3400);
+        } else {
+          showToast('碎念已实时同步到云端与首页', 'success', 1800);
+        }
       }
       setEditMode(null);
       renderQuickTags();
       renderArchiveList();
+      updateNotesSyncBadge();
     } catch (err) {
       if (err.status === 401) openLoginModal();
       else showToast(err.message || '保存失败', 'error');
@@ -225,6 +264,10 @@ function bindEvents() {
     }
   });
 
+  $('notesSyncStatus')?.addEventListener('click', () => {
+    loadData({ manual: true, skipCache: true });
+  });
+
   $('notesLogoutBtn').addEventListener('click', async () => {
     await logoutAdmin();
     showToast('已退出登录', 'info');
@@ -235,9 +278,13 @@ function bindEvents() {
 async function boot() {
   initFontZoom();
   bindEvents();
+  subscribeLiveSync(() => {
+    if (!$('notesLoginModal').hidden) return;
+    return loadData({ manual: false, skipCache: true });
+  }, { intervalMs: 25000 });
   await fetchSettings();
   const info = getServerInfo();
-  if (info.authRequired && !info.authenticated) {
+  if (info.authRequired && !info.authenticated && !info.offline) {
     openLoginModal();
     return;
   }

@@ -327,18 +327,65 @@ export async function listNotes() {
   return sortNotes(SEED_NOTES);
 }
 
-export async function createNote({ content, tag = '' }) {
+export async function createNote({ id = '', content, tag = '', createdAt = '' }) {
   const notes = await listNotes();
+  const cleanContent = String(content || '').trim().slice(0, 1000);
+  const cleanTag = String(tag || '').trim().slice(0, 20);
+  const safeId = sanitizeId(id) || `note-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
+  const existing = notes.find((n) => n.id === safeId);
+  if (existing) {
+    return { note: existing, notes };
+  }
+  const isoDate = createdAt && !Number.isNaN(Date.parse(createdAt))
+    ? new Date(createdAt).toISOString()
+    : new Date().toISOString();
   const note = {
-    id: `note-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
-    content: String(content || '').trim().slice(0, 1000),
-    tag: String(tag || '').trim().slice(0, 20),
+    id: safeId,
+    content: cleanContent,
+    tag: cleanTag,
     pinned: false,
-    createdAt: new Date().toISOString(),
+    createdAt: isoDate,
   };
   const next = sortNotes([note, ...notes]).slice(0, 500);
   await kvSetJson('notes', next);
   return { note, notes: next };
+}
+
+export async function mergeNotes(incomingList = []) {
+  const existing = await listNotes();
+  const byId = new Map(existing.map((n) => [n.id, n]));
+  const existingSigs = new Set(existing.map((n) => `${(n.content || '').trim()}::${(n.tag || '').trim()}`));
+  let mergedCount = 0;
+
+  for (const raw of Array.isArray(incomingList) ? incomingList : []) {
+    if (!raw || typeof raw !== 'object') continue;
+    const content = String(raw.content || '').trim().slice(0, 1000);
+    if (!content) continue;
+    const safeId = sanitizeId(raw.id) || `note-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
+    if (safeId === 'note-welcome-1') continue;
+    const tag = String(raw.tag || '').trim().slice(0, 20);
+    const sig = `${content}::${tag}`;
+    if (byId.has(safeId) || existingSigs.has(sig)) continue;
+    const isoDate = raw.createdAt && !Number.isNaN(Date.parse(raw.createdAt))
+      ? new Date(raw.createdAt).toISOString()
+      : new Date().toISOString();
+    const note = {
+      id: safeId,
+      content,
+      tag,
+      pinned: Boolean(raw.pinned),
+      createdAt: isoDate,
+    };
+    byId.set(safeId, note);
+    existingSigs.add(sig);
+    mergedCount += 1;
+  }
+
+  const next = sortNotes([...byId.values()]).slice(0, 500);
+  if (mergedCount > 0) {
+    await kvSetJson('notes', next);
+  }
+  return { mergedCount, notes: next };
 }
 
 export async function updateNote(id, patch = {}) {

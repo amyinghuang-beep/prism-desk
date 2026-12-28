@@ -149,6 +149,7 @@ async function signedFetch(method, key, { body = undefined, contentType = '' } =
     method,
     headers,
     body,
+    cache: 'no-store',
   });
 }
 

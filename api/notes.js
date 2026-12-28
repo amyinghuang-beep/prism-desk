@@ -2,6 +2,7 @@ import {
   getActiveStorageInfo,
   listNotes,
   createNote,
+  mergeNotes,
   updateNote,
   removeNote,
   isAdminAuthenticated,
@@ -28,11 +29,15 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       if (!isAdmin) return sendJson(res, 401, { error: '请先输入后台密码登录' });
       const body = await readJsonBody(req);
+      if (body.action === 'sync_merge' && Array.isArray(body.notes)) {
+        const result = await mergeNotes(body.notes);
+        return sendJson(res, 200, { ok: true, ...result });
+      }
       if (body.action === 'toggle_pin' && body.id) {
         const notes = await updateNote(body.id, { togglePin: true });
         return sendJson(res, 200, { ok: true, notes });
       }
-      if (body.id) {
+      if (body.id && body.action !== 'create') {
         const notes = await updateNote(body.id, {
           content: body.content,
           tag: body.tag,
@@ -41,7 +46,12 @@ export default async function handler(req, res) {
       }
       const content = String(body.content || '').trim();
       if (!content) return sendJson(res, 400, { error: '想法内容不能为空' });
-      const result = await createNote({ content, tag: body.tag || '' });
+      const result = await createNote({
+        id: body.id || '',
+        content,
+        tag: body.tag || '',
+        createdAt: body.createdAt || '',
+      });
       return sendJson(res, 200, { ok: true, ...result });
     }
 

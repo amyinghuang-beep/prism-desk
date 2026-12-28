@@ -301,11 +301,44 @@ class InkPressHandler(BaseHTTPRequestHandler):
         if path == "/api/notes":
             store = load_store()
             notes = store.setdefault("notes", default_notes())
-            if body.get("action") == "toggle_pin" and body.get("id"):
+            if body.get("action") == "sync_merge" and isinstance(body.get("notes"), list):
+                existing_ids = {n["id"] for n in notes}
+                existing_sigs = {f"{str(n.get('content') or '').strip()}::{str(n.get('tag') or '').strip()}" for n in notes}
+                merged_count = 0
+                for raw in body["notes"]:
+                    if not isinstance(raw, dict):
+                        continue
+                    content = str(raw.get("content") or "").strip()[:1000]
+                    if not content:
+                        continue
+                    nid = str(raw.get("id") or "").strip() or f"note-{int(time.time())}-{secrets.token_hex(2)}"
+                    if nid == "note-welcome-1":
+                        continue
+                    tag = str(raw.get("tag") or "").strip()[:20]
+                    sig = f"{content}::{tag}"
+                    if nid in existing_ids or sig in existing_sigs:
+                        continue
+                    notes.insert(
+                        0,
+                        {
+                            "id": nid,
+                            "content": content,
+                            "tag": tag,
+                            "pinned": bool(raw.get("pinned", False)),
+                            "createdAt": str(raw.get("createdAt") or now_iso()),
+                        },
+                    )
+                    existing_ids.add(nid)
+                    existing_sigs.add(sig)
+                    merged_count += 1
+                notes.sort(key=lambda n: (bool(n.get("pinned")), n.get("createdAt") or ""), reverse=True)
+                save_store(store)
+                return self.send_json(200, {"ok": True, "mergedCount": merged_count, "notes": notes})
+            elif body.get("action") == "toggle_pin" and body.get("id"):
                 for n in notes:
                     if n["id"] == body["id"]:
                         n["pinned"] = not n.get("pinned", False)
-            elif body.get("id"):
+            elif body.get("id") and body.get("action") != "create":
                 for n in notes:
                     if n["id"] == body["id"]:
                         if "content" in body:
@@ -316,14 +349,16 @@ class InkPressHandler(BaseHTTPRequestHandler):
                 content = str(body.get("content") or "").strip()[:1000]
                 if not content:
                     return self.send_json(400, {"error": "想法内容不能为空"})
-                note = {
-                    "id": f"note-{int(time.time())}-{secrets.token_hex(2)}",
-                    "content": content,
-                    "tag": str(body.get("tag") or "").strip()[:20],
-                    "pinned": False,
-                    "createdAt": now_iso(),
-                }
-                notes.insert(0, note)
+                nid = str(body.get("id") or "").strip() or f"note-{int(time.time())}-{secrets.token_hex(2)}"
+                if not any(n["id"] == nid for n in notes):
+                    note = {
+                        "id": nid,
+                        "content": content,
+                        "tag": str(body.get("tag") or "").strip()[:20],
+                        "pinned": False,
+                        "createdAt": str(body.get("createdAt") or now_iso()),
+                    }
+                    notes.insert(0, note)
             notes.sort(key=lambda n: (bool(n.get("pinned")), n.get("createdAt") or ""), reverse=True)
             save_store(store)
             return self.send_json(200, {"ok": True, "notes": notes})
@@ -336,16 +371,6 @@ class InkPressHandler(BaseHTTPRequestHandler):
             store["settings"].update(body.get("settings") or {})
             save_store(store)
             return self.send_json(200, {"ok": True, "settings": store["settings"]})
-
-        if path == "/api/notes":
-            store = load_store()
-            notes = store.get("notes")
-            if not isinstance(notes, list):
-                notes = default_notes()
-                store["notes"] = notes
-                save_store(store)
-            notes.sort(key=lambda n: (bool(n.get("pinned")), n.get("createdAt") or ""), reverse=True)
-            return self.send_json(200, {"notes": notes})
 
         if path == "/api/articles":
             store = load_store()

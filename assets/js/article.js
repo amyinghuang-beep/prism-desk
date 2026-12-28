@@ -2,6 +2,7 @@ import {
   fetchSettings,
   fetchArticles,
   fetchArticleById,
+  subscribeLiveSync,
   getCachedSettings,
   getCachedArticles,
   getCachedArticleById,
@@ -10,7 +11,7 @@ import {
   setLikedLocal,
   getArticleUrl,
   showToast,
-} from './api.js';
+} from './api.js?v=20261228';
 import {
   escapeHtml,
   formatDate,
@@ -484,6 +485,20 @@ async function boot() {
   avatarEl.innerHTML = `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(settings.siteName || '三棱镜')}" />`;
 
   renderArticle();
+
+  // 切回标签页或手机亮屏时自动刷新最新正文与留言
+  subscribeLiveSync(async () => {
+    if (!id) return;
+    const [freshList, freshArt] = await Promise.all([
+      fetchArticles({ scope: 'published' }),
+      fetchArticleById(id),
+    ]);
+    if (freshArt && freshArt.updatedAt !== currentArticle?.updatedAt) {
+      allPublished = freshList;
+      currentArticle = freshArt;
+      renderArticle();
+    }
+  }, { intervalMs: 0 });
 
   // 记录阅读量（同一会话防刷）
   if (currentArticle && currentArticle.status === 'published') {

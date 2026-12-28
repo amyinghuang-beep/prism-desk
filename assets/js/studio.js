@@ -2,6 +2,8 @@ import {
   fetchSettings,
   saveSettings,
   fetchArticles,
+  flushPendingSync,
+  subscribeLiveSync,
   getCachedSettings,
   getCachedArticles,
   cacheArticleInstant,
@@ -17,7 +19,7 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js';
+} from './api.js?v=20261228';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -461,10 +463,14 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
   } catch (err) {
     if (err.status === 401) {
       openLoginModal();
+      setSaveStatus('需要重新登录以保存', true);
+    } else if (err.queuedLocally) {
+      setSaveStatus('已暂存本机，连网后自动同步', true);
+      if (!silent) showToast('网络波动，文章已暂存本机，连网后将自动同步到云端', 'info', 3200);
     } else {
       showToast(err.message || '保存失败', 'error');
+      setSaveStatus('保存失败', true);
     }
-    setSaveStatus('保存失败', true);
     return null;
   }
 }
@@ -1605,6 +1611,9 @@ async function loadStudioData() {
     if (cachedFound) loadArticleIntoEditor(cachedFound);
   }
 
+  // 先自动把任何断网暂存/旧版弱网滞留的文章补传到云端
+  await flushPendingSync({ silent: false }).catch(() => null);
+
   const [settings, list] = await Promise.all([
     fetchSettings(),
     fetchArticles({ scope: 'all' }),
@@ -1626,6 +1635,22 @@ async function loadStudioData() {
   else createFreshDraft();
 }
 
+async function refreshStudioFromCloud() {
+  if (!$('loginModal').hidden) return;
+  await flushPendingSync({ silent: false }).catch(() => null);
+  const list = await fetchArticles({ scope: 'all' });
+  articles = list;
+  renderSidebarList();
+  // 若当前没有未保存输入，且云端这篇文章被另一台设备更新过，自动无感刷新到最新内容
+  if (!isDirty && currentArticle?.id) {
+    const cloudVersion = articles.find((a) => a.id === currentArticle.id);
+    if (cloudVersion && cloudVersion.updatedAt && cloudVersion.updatedAt !== currentArticle.updatedAt) {
+      loadArticleIntoEditor(cloudVersion);
+      setSaveStatus('已同步其他设备最新修改', false);
+    }
+  }
+}
+
 async function boot() {
   initFontZoom();
   window.addEventListener('inkpress:fontscale', () => {
@@ -1643,9 +1668,10 @@ async function boot() {
   const lbl = $('toggleSidebarLabel');
   if (lbl) lbl.textContent = startCollapsed ? '展开列表' : '隐藏左侧';
   bindEvents();
+  subscribeLiveSync(() => refreshStudioFromCloud(), { intervalMs: 30000 });
   siteSettings = await fetchSettings();
   const info = getServerInfo();
-  if (info.authRequired && !info.authenticated) {
+  if (info.authRequired && !info.authenticated && !info.offline) {
     openLoginModal();
     return;
   }

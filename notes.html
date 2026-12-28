@@ -72,7 +72,10 @@
     <!-- 历史碎念管理与搜索 -->
     <section class="notes-archive-section" aria-label="全部碎念管理">
       <div class="notes-archive-head">
-        <h2>全部碎念（<span id="archiveNoteCount">0</span>）</h2>
+        <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2>全部碎念（<span id="archiveNoteCount">0</span>）</h2>
+          <button type="button" class="pill pill-green" id="notesSyncStatus" style="border:none;cursor:pointer;" title="点击立即从云端刷新同步">云端已同步</button>
+        </div>
         <input type="search" id="notesArchiveSearch" class="form-input notes-archive-search" placeholder="搜索历史碎念或标签…" />
       </div>
       <div class="notes-archive-list" id="notesArchiveList">
@@ -106,6 +109,6 @@
     </div>
   </div>
 
-  <script type="module" src="/assets/js/notes.js"></script>
+  <script type="module" src="/assets/js/notes.js?v=20261228"></script>
 </body>
 </html>

@@ -2,13 +2,17 @@ import {
   fetchSettings,
   fetchArticles,
   fetchNotes,
+  flushPendingSync,
+  getPendingSyncSummary,
+  subscribeLiveSync,
   getCachedSettings,
   getCachedArticles,
   getCachedNotes,
   getServerInfo,
   resolveCoverUrl,
   getArticleUrl,
-} from './api.js';
+  showToast,
+} from './api.js?v=20261228';
 import {
   escapeHtml,
   formatDate,
@@ -38,8 +42,19 @@ function renderProfile() {
   renderAvatar(document.getElementById('profileAvatar'), siteSettings);
 
   const info = getServerInfo();
+  const pending = getPendingSyncSummary();
   const badge = document.getElementById('modeBadge');
-  if (info.storageMode === 'cloud') {
+  badge.style.cursor = 'pointer';
+  badge.title = '点击立即从云端刷新同步';
+  if (pending.total > 0) {
+    badge.textContent = info.offline
+      ? `本机暂存 ${pending.total} 条 · 待连网同步`
+      : `有 ${pending.total} 条本机未上传 · 点此同步`;
+    badge.className = 'pill pill-amber';
+  } else if (info.offline) {
+    badge.textContent = '网络波动 · 点击重试同步';
+    badge.className = 'pill pill-amber';
+  } else if (info.storageMode === 'cloud') {
     badge.textContent = info.storageLabel ? `${info.storageLabel} 已同步` : '云端已同步';
     badge.className = 'pill pill-green';
   } else if (info.storageMode === 'local-file') {
@@ -201,13 +216,43 @@ function renderNotes() {
             ${n.tag ? `<span class="note-tag-pill"># ${escapeHtml(n.tag)}</span>` : ''}
             <span>${formatRelativeDate(n.createdAt)}</span>
           </div>
-          ${n.pinned ? '<span class="pill pill-green" style="font-size:10.5px;padding:0 6px;">置顶</span>' : ''}
+          <div style="display:inline-flex;align-items:center;gap:4px;">
+            ${n._pendingSync ? '<span class="pill pill-amber" style="font-size:10.5px;padding:0 6px;">待同步</span>' : ''}
+            ${n.pinned ? '<span class="pill pill-green" style="font-size:10.5px;padding:0 6px;">置顶</span>' : ''}
+          </div>
         </div>
         <div class="note-card-content">${escapeHtml(n.content)}</div>
       </article>
     `
     )
     .join('');
+}
+
+async function syncFromCloud({ manual = false } = {}) {
+  const flushRes = await flushPendingSync({ silent: false }).catch(() => null);
+  const [settings, articles, notes] = await Promise.all([
+    fetchSettings(),
+    fetchArticles({ scope: 'published' }),
+    fetchNotes().catch(() => allNotes),
+  ]);
+  siteSettings = settings;
+  allArticles = articles;
+  allNotes = notes;
+
+  renderProfile();
+  renderArticles();
+  renderNotes();
+
+  if (manual) {
+    if (flushRes?.needsAuth && flushRes.pendingCount > 0) {
+      showToast(`本机有 ${flushRes.pendingCount} 条未上传内容，正在带你去登录补传…`, 'info', 2600);
+      setTimeout(() => {
+        window.location.href = '/notes.html';
+      }, 600);
+    } else {
+      showToast('已同步云端最新长文与碎念', 'success', 1500);
+    }
+  }
 }
 
 async function boot() {
@@ -226,18 +271,15 @@ async function boot() {
     renderNotes();
   }
 
-  const [settings, articles, notes] = await Promise.all([
-    fetchSettings(),
-    fetchArticles({ scope: 'published' }),
-    fetchNotes().catch(() => []),
-  ]);
-  siteSettings = settings;
-  allArticles = articles;
-  allNotes = notes;
+  await syncFromCloud({ manual: false });
 
-  renderProfile();
-  renderArticles();
-  renderNotes();
+  // 点击顶部同步徽章可立即手动拉取云端最新内容（或跳转补传未登录暂存项）
+  document.getElementById('modeBadge')?.addEventListener('click', () => {
+    syncFromCloud({ manual: true });
+  });
+
+  // 自动跨端同步：切回标签页、手机亮屏返回、恢复网络、以及每 25 秒静默刷新
+  subscribeLiveSync(() => syncFromCloud({ manual: false }), { intervalMs: 25000 });
 
   document.getElementById('searchInput').addEventListener('input', (e) => {
     searchQuery = e.target.value;
