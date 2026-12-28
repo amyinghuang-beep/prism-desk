@@ -71,6 +71,7 @@ const SLASH_COMMANDS = [
   { id: 'image', icon: '图', label: '插入图片', desc: '本地上传并自动压缩优化' },
   { id: 'codeblock', icon: '</>', label: '代码块', desc: '等宽字体代码或摘录框' },
   { id: 'hr', icon: '—', label: '优雅分割线', desc: '柔光渐变分隔线' },
+  { id: 'table', icon: '表', label: '插入表格', desc: '3×3 米纸棕墨风格可编辑表格' },
 ];
 
 let siteSettings = null;
@@ -1046,6 +1047,11 @@ function execEditorAction(action) {
     case 'hr':
       insertHtmlAtCaret(`<hr /><p><br></p>`);
       return;
+    case 'table':
+      insertHtmlAtCaret(
+        `<div class="wx-table-wrap"><table class="wx-table"><thead><tr><th>维度</th><th>内容</th><th>备注</th></tr></thead><tbody><tr><td>项目 1</td><td></td><td></td></tr><tr><td>项目 2</td><td></td><td></td></tr></tbody></table></div><p><br></p>`
+      );
+      return;
     case 'link': {
       const url = prompt('请输入链接地址（以 https:// 开头）：', 'https://');
       if (url && /^https?:\/\//i.test(url.trim())) {
@@ -1411,8 +1417,111 @@ function mergeWithAdjacentFigure(fig) {
 }
 
 /**
+ * 将外部 HTML <table> 或 Markdown 管道表格清洗为三棱镜默认米纸棕墨风格表格（剥离全部外部颜色/字体/边框）
+ */
+function buildCleanTableHtml(tableEl) {
+  const cleanCellText = (cell) => {
+    const tmp = cell.cloneNode(true);
+    tmp.querySelectorAll('script, style').forEach((n) => n.remove());
+    tmp.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    tmp.querySelectorAll('p, div, li').forEach((el) => el.appendChild(document.createTextNode('\n')));
+    const lines = (tmp.textContent || '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\u00A0/g, ' ')
+      .split('\n')
+      .map((s) => s.replace(/^[\t\u3000 ]+/, '').replace(/[ \t]+$/, ''))
+      .filter(Boolean);
+    return lines.map((l) => escapeHtml(l)).join('<br>');
+  };
+
+  const rows = Array.from(tableEl.querySelectorAll('tr')).filter((tr) => tr.closest('table') === tableEl);
+  if (!rows.length) return '';
+
+  const hasExplicitHeader = Boolean(tableEl.querySelector('thead tr, th'));
+  let theadRows = [];
+  let tbodyRows = [];
+
+  rows.forEach((tr, idx) => {
+    const isHeaderRow = Boolean(tr.closest('thead')) || Array.from(tr.children).every((c) => c.tagName === 'TH');
+    if (isHeaderRow || (!hasExplicitHeader && idx === 0 && rows.length > 1)) {
+      theadRows.push(tr);
+    } else {
+      tbodyRows.push(tr);
+    }
+  });
+
+  const renderRow = (tr, forceTag = null) => {
+    const cells = Array.from(tr.children).filter((c) => c.tagName === 'TH' || c.tagName === 'TD');
+    if (!cells.length) return '';
+    const inner = cells
+      .map((cell) => {
+        const tag = forceTag || (cell.tagName === 'TH' ? 'th' : 'td');
+        const attrs = [];
+        const cs = Number(cell.getAttribute('colspan'));
+        const rs = Number(cell.getAttribute('rowspan'));
+        if (cs > 1) attrs.push(` colspan="${cs}"`);
+        if (rs > 1) attrs.push(` rowspan="${rs}"`);
+        return `<${tag}${attrs.join('')}>${cleanCellText(cell)}</${tag}>`;
+      })
+      .join('');
+    return `<tr>${inner}</tr>`;
+  };
+
+  const theadHtml = theadRows.length
+    ? `<thead>${theadRows.map((tr) => renderRow(tr, 'th')).filter(Boolean).join('')}</thead>`
+    : '';
+  const tbodyHtml = tbodyRows.length
+    ? `<tbody>${tbodyRows.map((tr) => renderRow(tr, 'td')).filter(Boolean).join('')}</tbody>`
+    : '';
+
+  if (!theadHtml && !tbodyHtml) return '';
+  return `<div class="wx-table-wrap"><table class="wx-table">${theadHtml}${tbodyHtml}</table></div>`;
+}
+
+function parseMarkdownPipeTable(lines) {
+  const splitRow = (line) => {
+    const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    return trimmed.split('|').map((c) => c.trim());
+  };
+  const isSepLine = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line);
+
+  const out = [];
+  let i = 0;
+  let foundTable = false;
+
+  while (i < lines.length) {
+    if (
+      i + 1 < lines.length &&
+      lines[i].includes('|') &&
+      isSepLine(lines[i + 1])
+    ) {
+      foundTable = true;
+      const headers = splitRow(lines[i]);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].includes('|') && !isSepLine(lines[i])) {
+        bodyRows.push(splitRow(lines[i]));
+        i += 1;
+      }
+      const colCount = Math.max(headers.length, ...bodyRows.map((r) => r.length));
+      const pad = (arr) => Array.from({ length: colCount }, (_, k) => arr[k] || '');
+      const thead = `<thead><tr>${pad(headers).map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`;
+      const tbody = bodyRows.length
+        ? `<tbody>${bodyRows.map((r) => `<tr>${pad(r).map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody>`
+        : '';
+      out.push(`<div class="wx-table-wrap"><table class="wx-table">${thead}${tbody}</table></div>`);
+    } else {
+      out.push(`<p>${escapeHtml(lines[i])}</p>`);
+      i += 1;
+    }
+  }
+  return foundTable ? out.join('') : null;
+}
+
+/**
  * 复制进来的外部内容自动彻底清除格式，回归三棱镜纯默认正文段落：
  * - 去掉外部字体、字号、加粗、标题、颜色、底色、列表、引用与任何前导缩进；
+ * - 外部复制的表格（Excel/飞书/Notion/Word/网页/ChatGPT Markdown 表格）自动清洗并保留为三棱镜米纸棕墨表格；
  * - 换行统一转为标准单段 <p>，避免行距忽近忽远；
  * - 仅保留从三棱镜软件自身内部复制的专属卡片与双图并排结构。
  */
@@ -1423,13 +1532,74 @@ function normalizePastedContent(html, plainText) {
       .replace(/^[\t\u3000 ]+/, '')
       .replace(/[ \t]+$/, '');
 
-  // 若是三棱镜内部专属卡片或照片结构，保留该结构
-  if (html && /wx-(?:formula-card|poem-block|protocol-card|callout|section-badge|figure|img-row)/.test(html)) {
+  // 1. 若是三棱镜内部专属卡片、表格或照片结构，保留该结构
+  if (html && /wx-(?:formula-card|poem-block|protocol-card|callout|section-badge|figure|img-row|table-wrap|table)/.test(html)) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
-    const internalCard = doc.body.querySelector('.wx-formula-card, .wx-poem-block, .wx-protocol-card, .wx-callout, .wx-section-badge, .wx-img-row, figure.wx-figure');
+    const internalCard = doc.body.querySelector('.wx-formula-card, .wx-poem-block, .wx-protocol-card, .wx-callout, .wx-section-badge, .wx-img-row, figure.wx-figure, .wx-table-wrap');
     if (internalCard) {
       return { html: sanitizeArticleHtml(internalCard.outerHTML), inline: false, isInternalCard: true };
+    }
+  }
+
+  // 2. 若外部粘贴的 HTML 包含 <table>（如 Excel / Notion / 飞书 / Word / ChatGPT / 网页表格），
+  //    保留干净的三棱镜表格，其余文字段落彻底去格式转为默认 <p>！
+  if (html && /<table[\s>]/i.test(html)) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    doc.querySelectorAll('script, style').forEach((n) => n.remove());
+
+    const chunks = [];
+    const flushTextBlock = (raw) => {
+      const lines = String(raw || '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map(cleanLine)
+        .filter(Boolean);
+      lines.forEach((l) => chunks.push(`<p>${escapeHtml(l)}</p>`));
+    };
+
+    const walkForTables = (parent) => {
+      let textBuf = '';
+      const flushBuf = () => {
+        if (textBuf.trim()) flushTextBlock(textBuf);
+        textBuf = '';
+      };
+      Array.from(parent.childNodes).forEach((node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          textBuf += node.textContent;
+          return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'table') {
+          flushBuf();
+          const tHtml = buildCleanTableHtml(node);
+          if (tHtml) chunks.push(tHtml);
+          return;
+        }
+        if (node.querySelector && node.querySelector('table')) {
+          flushBuf();
+          walkForTables(node);
+          return;
+        }
+        if (tag === 'br') {
+          textBuf += '\n';
+          return;
+        }
+        const clone = node.cloneNode(true);
+        clone.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+        clone.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote').forEach((b) => {
+          b.appendChild(document.createTextNode('\n'));
+        });
+        textBuf += `\n${clone.textContent || ''}\n`;
+      });
+      flushBuf();
+    };
+
+    walkForTables(doc.body);
+    if (chunks.length) {
+      return { html: `${chunks.join('')}<p><br></p>`, inline: false, hasTable: true };
     }
   }
 
@@ -1447,6 +1617,32 @@ function normalizePastedContent(html, plainText) {
 
   if (!rawText.trim()) return { html: '', text: '', inline: true };
 
+  // 3. 若纯文本是 Markdown 管道表格（如从 ChatGPT / Obsidian 复制的纯文本表格），自动转为干净表格！
+  const mdLines = rawText.split('\n').map(cleanLine).filter(Boolean);
+  if (mdLines.length >= 2) {
+    const mdTableHtml = parseMarkdownPipeTable(mdLines);
+    if (mdTableHtml) {
+      return { html: `${mdTableHtml}<p><br></p>`, inline: false, hasTable: true };
+    }
+  }
+
+  // 4. 若纯文本是 TSV 制表符表格（如从 Excel / Numbers / 飞书多维表格纯文本复制的多行多列 Tab 分隔数据）
+  const rawNonEmptyLines = rawText.split('\n').filter((l) => l.trim());
+  if (rawNonEmptyLines.length >= 2 && rawNonEmptyLines.every((l) => l.includes('\t'))) {
+    const rows = rawNonEmptyLines.map((l) => l.split('\t').map(cleanLine));
+    const colCount = Math.max(...rows.map((r) => r.length));
+    if (colCount >= 2) {
+      const pad = (arr) => Array.from({ length: colCount }, (_, k) => arr[k] || '');
+      const thead = `<thead><tr>${pad(rows[0]).map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`;
+      const tbody = `<tbody>${rows.slice(1).map((r) => `<tr>${pad(r).map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+      return {
+        html: `<div class="wx-table-wrap"><table class="wx-table">${thead}${tbody}</table></div><p><br></p>`,
+        inline: false,
+        hasTable: true,
+      };
+    }
+  }
+
   // 单行片段：直接纯文本行内粘贴，完全继承当前位置默认格式
   if (!rawText.includes('\n')) {
     const single = cleanLine(rawText);
@@ -1454,10 +1650,7 @@ function normalizePastedContent(html, plainText) {
   }
 
   // 多行内容：逐行清洗掉缩进与多余空行，统一生成间距一致的标准 <p> 段落
-  const lines = rawText
-    .split('\n')
-    .map(cleanLine)
-    .filter(Boolean);
+  const lines = mdLines;
 
   if (lines.length <= 1) {
     const single = lines[0] || cleanLine(rawText);
@@ -2628,6 +2821,43 @@ function bindEvents() {
 
         if (cleaned.inline && cleaned.text !== undefined) {
           document.execCommand('insertText', false, cleaned.text);
+        } else if (cleaned.hasTable) {
+          // 表格直接按顶层块插入 editorCanvas，彻底避开浏览器 execCommand('insertHTML') 吞掉或拆坏 <table> 的问题
+          const selNow = window.getSelection();
+          let anchorBlock = null;
+          if (selNow && selNow.rangeCount && editorCanvas.contains(selNow.anchorNode)) {
+            let cur = selNow.anchorNode.nodeType === Node.ELEMENT_NODE
+              ? selNow.anchorNode
+              : selNow.anchorNode.parentElement;
+            while (cur && cur.parentElement !== editorCanvas) {
+              cur = cur.parentElement;
+            }
+            if (cur && cur.parentElement === editorCanvas) anchorBlock = cur;
+          }
+          const tpl = document.createElement('template');
+          tpl.innerHTML = cleaned.html;
+          const nodes = Array.from(tpl.content.childNodes);
+          const lastNode = nodes[nodes.length - 1];
+          const isAnchorEmpty =
+            anchorBlock &&
+            anchorBlock.tagName === 'P' &&
+            !anchorBlock.textContent.trim() &&
+            !anchorBlock.querySelector('img, table');
+
+          if (anchorBlock) {
+            const ref = anchorBlock.nextSibling;
+            nodes.forEach((n) => editorCanvas.insertBefore(n, ref));
+            if (isAnchorEmpty) anchorBlock.remove();
+          } else {
+            nodes.forEach((n) => editorCanvas.appendChild(n));
+          }
+          if (lastNode && editorCanvas.contains(lastNode) && selNow) {
+            const r = document.createRange();
+            r.selectNodeContents(lastNode);
+            r.collapse(true);
+            selNow.removeAllRanges();
+            selNow.addRange(r);
+          }
         } else {
           document.execCommand('insertHTML', false, cleaned.html);
           normalizeBareDivsToParagraphs(editorCanvas);

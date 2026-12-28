@@ -312,6 +312,63 @@
   border-radius: 3px;
 }
 
+/* 表格（温润米纸棕墨风格，手机端支持平滑横滑，编辑态可直接点击单元格修改） */
+.wx-article-body .wx-table-wrap {
+  margin: 1.4em 0;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid var(--art-callout-border);
+  background: var(--bg-surface, #fbf8f1);
+}
+
+.wx-article-body table.wx-table,
+.wx-article-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+  line-height: 1.6;
+  color: var(--art-text);
+  margin: 0;
+}
+
+.wx-article-body table.wx-table th,
+.wx-article-body table.wx-table td,
+.wx-article-body table th,
+.wx-article-body table td {
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--art-callout-border);
+  border-right: 1px solid var(--art-callout-border);
+  text-align: left;
+  vertical-align: top;
+  min-width: 72px;
+  word-break: break-word;
+}
+
+.wx-article-body table.wx-table th:last-child,
+.wx-article-body table.wx-table td:last-child,
+.wx-article-body table th:last-child,
+.wx-article-body table td:last-child {
+  border-right: none;
+}
+
+.wx-article-body table.wx-table tr:last-child td,
+.wx-article-body table tr:last-child td {
+  border-bottom: none;
+}
+
+.wx-article-body table.wx-table th,
+.wx-article-body table th {
+  background: var(--art-callout-bg);
+  color: var(--art-heading);
+  font-weight: 700;
+}
+
+.wx-article-body table.wx-table tbody tr:nth-child(even) td {
+  background: rgba(125, 82, 51, 0.03);
+}
+
 /* ====== 6 套精选公众号排版主题（全部和谐适配米纸底色与棕墨） ====== */
 
 /* 1. 米纸棕墨 (warm-paper) - 默认 */
@@ -435,6 +492,14 @@
 [data-reader-mode="dark"] .wx-article-body mark {
   background: rgba(217, 169, 92, 0.3);
   color: #f5ebd9;
+}
+
+[data-reader-mode="dark"] .wx-article-body .wx-table-wrap {
+  background: rgba(255, 245, 232, 0.03);
+}
+
+[data-reader-mode="dark"] .wx-article-body table.wx-table tbody tr:nth-child(even) td {
+  background: rgba(255, 245, 232, 0.03);
 }
 
 /* 复古羊皮纸护眼模式 */

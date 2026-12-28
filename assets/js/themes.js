@@ -308,6 +308,18 @@ export function buildInlineStyledHtml(articleHtml, themeId = 'wechat-classic') {
   root.querySelectorAll('.wx-protocol-card').forEach((el) => {
     el.setAttribute('style', `margin:24px 0;padding:16px 20px;background:#f1eadc;border:1px solid #dfd1bc;border-top:3px solid ${accent};border-radius:8px;color:#433224;`);
   });
+  root.querySelectorAll('.wx-table-wrap').forEach((wrap) => {
+    wrap.setAttribute('style', 'margin:20px 0;width:100%;overflow-x:auto;border:1px solid #dfd1bc;border-radius:8px;');
+  });
+  root.querySelectorAll('table').forEach((tbl) => {
+    tbl.setAttribute('style', 'width:100%;border-collapse:collapse;font-size:14.5px;line-height:1.6;color:#433224;');
+    tbl.querySelectorAll('th').forEach((th) => {
+      th.setAttribute('style', 'padding:9px 12px;border:1px solid #dfd1bc;background:#f3ecdf;color:#332418;font-weight:700;text-align:left;');
+    });
+    tbl.querySelectorAll('td').forEach((td) => {
+      td.setAttribute('style', 'padding:9px 12px;border:1px solid #dfd1bc;text-align:left;vertical-align:top;');
+    });
+  });
   root.querySelectorAll('figure.wx-figure').forEach((el) => {
     const w = Number(el.getAttribute('data-width'));
     const widthStyle = w && w < 100 ? `width:${w}%;` : '';
