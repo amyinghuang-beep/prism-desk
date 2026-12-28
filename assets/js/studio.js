@@ -335,6 +335,7 @@ function renderSidebarList() {
 }
 
 function loadArticleIntoEditor(article) {
+  clearImageSelection();
   currentArticle = { ...article };
   titleInput.value = article.title || '';
   autoGrowTitle();
@@ -399,13 +400,36 @@ function createFreshDraft() {
   titleInput.focus();
 }
 
+function getCleanEditorHtml() {
+  const clone = editorCanvas.cloneNode(true);
+  clone.querySelectorAll('.wx-img-resize-handle, .wx-img-size-badge').forEach((el) => el.remove());
+  clone.querySelectorAll('.is-img-selected').forEach((el) => el.classList.remove('is-img-selected'));
+  // 若有未填入第 2 张图的并排占位槽，保存时自动还原为干净单图
+  clone.querySelectorAll('.wx-img-row').forEach((row) => {
+    row.querySelectorAll('.wx-img-slot').forEach((s) => s.remove());
+    const figs = Array.from(row.querySelectorAll(':scope > figure.wx-figure'));
+    if (figs.length === 0) {
+      row.remove();
+    } else if (figs.length === 1) {
+      const fig = figs[0];
+      const w = row.getAttribute('data-width');
+      if (w) {
+        fig.setAttribute('data-width', w);
+        fig.style.width = `${w}%`;
+      }
+      row.replaceWith(fig);
+    }
+  });
+  return sanitizeArticleHtml(clone.innerHTML);
+}
+
 function collectArticlePayload(overrideStatus = null) {
   const tags = tagsInput.value
     .split(/[,，、]/)
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 8);
-  const contentHtml = sanitizeArticleHtml(editorCanvas.innerHTML);
+  const contentHtml = getCleanEditorHtml();
   const nextStatus = overrideStatus || currentArticle.status || 'draft';
 
   return {
@@ -743,19 +767,347 @@ function execEditorAction(action) {
   markDirty();
 }
 
+async function createUploadedFigure(file) {
+  const { dataUrl } = await compressImageFile(file, 1360, 0.84);
+  const finalUrl = await uploadImage(dataUrl, file.name || 'image.jpg');
+  const fig = document.createElement('figure');
+  fig.className = 'wx-figure';
+  fig.setAttribute('contenteditable', 'false');
+  const img = document.createElement('img');
+  img.src = finalUrl;
+  img.alt = file.name || '配图';
+  const cap = document.createElement('figcaption');
+  cap.setAttribute('contenteditable', 'true');
+  fig.appendChild(img);
+  fig.appendChild(cap);
+  return fig;
+}
+
 async function handleInsertImageFile(file) {
   if (!file || !file.type.startsWith('image/')) return;
+  // 若当前有打开的「并排第 2 张图」占位槽，直接填入该槽位
+  const activeSlot = editorCanvas.querySelector('.wx-img-slot');
+  if (activeSlot) {
+    await fillPairSlotWithFile(activeSlot, file);
+    return;
+  }
   showToast('正在优化并插入图片…', 'info', 1400);
   try {
-    const { dataUrl } = await compressImageFile(file, 1360, 0.84);
-    const finalUrl = await uploadImage(dataUrl, file.name || 'image.jpg');
-    insertHtmlAtCaret(
-      `<figure class="wx-figure" contenteditable="false"><img src="${finalUrl}" alt="${escapeHtml(file.name || '配图')}" /><figcaption contenteditable="true"></figcaption></figure><p><br></p>`
-    );
-    showToast('图片已插入', 'success', 1600);
+    const fig = await createUploadedFigure(file);
+    insertHtmlAtCaret(`${fig.outerHTML}<p><br></p>`);
+    // 插入后温和提示可点击调整尺寸或并排
+    const allFigs = editorCanvas.querySelectorAll('figure.wx-figure');
+    const lastFig = allFigs[allFigs.length - 1];
+    if (lastFig) selectImageBlock(lastFig, lastFig);
+    showToast('图片已插入，点击照片可拖动调大小或两张并排', 'success', 2400);
   } catch (err) {
     showToast(err.message || '图片处理失败', 'error');
   }
+}
+
+// ===== 照片缩放与双图并排交互系统 =====
+let selectedImgBlock = null; // 选中的 figure.wx-figure 或 .wx-img-row
+let selectedSingleFig = null; // 选中的具体 figure.wx-figure
+let activePairSlot = null;
+
+function isEmptySpacer(node) {
+  if (!node) return false;
+  if (node.nodeType === Node.TEXT_NODE) return !node.textContent.trim();
+  if (node.nodeType !== Node.ELEMENT_NODE) return false;
+  if (node.tagName === 'BR') return true;
+  if (node.tagName === 'P' || node.tagName === 'DIV') {
+    return !node.textContent.trim() && !node.querySelector('img, hr, figure, .wx-img-row');
+  }
+  return false;
+}
+
+function findAdjacentStandaloneFigure(fig) {
+  if (!fig || fig.closest('.wx-img-row')) return null;
+  let cur = fig.nextSibling;
+  const skippedNext = [];
+  while (cur && isEmptySpacer(cur)) {
+    skippedNext.push(cur);
+    cur = cur.nextSibling;
+  }
+  if (cur && cur.nodeType === Node.ELEMENT_NODE && cur.matches('figure.wx-figure')) {
+    return { target: cur, dir: 'next', spacers: skippedNext };
+  }
+  cur = fig.previousSibling;
+  const skippedPrev = [];
+  while (cur && isEmptySpacer(cur)) {
+    skippedPrev.push(cur);
+    cur = cur.previousSibling;
+  }
+  if (cur && cur.nodeType === Node.ELEMENT_NODE && cur.matches('figure.wx-figure')) {
+    return { target: cur, dir: 'prev', spacers: skippedPrev };
+  }
+  return null;
+}
+
+function getBlockWidthPct(block) {
+  if (!block) return 100;
+  const attr = Number(block.getAttribute('data-width'));
+  if (Number.isFinite(attr) && attr >= 20 && attr <= 100) return Math.round(attr);
+  const inlineMatch = (block.style.width || '').match(/^(\d+(?:\.\d+)?)%$/);
+  if (inlineMatch) return Math.min(100, Math.max(20, Math.round(Number(inlineMatch[1]))));
+  return 100;
+}
+
+function applyBlockWidthPct(block, rawPct, { dirty = true } = {}) {
+  if (!block) return;
+  const pct = Math.min(100, Math.max(20, Math.round(Number(rawPct) || 100)));
+  block.setAttribute('data-width', String(pct));
+  block.style.width = `${pct}%`;
+  const slider = $('imgWidthSlider');
+  const pctLabel = $('imgWidthPct');
+  if (slider) slider.value = String(pct);
+  if (pctLabel) pctLabel.textContent = `${pct}%`;
+  $('imgControlBar')?.querySelectorAll('[data-img-size]').forEach((btn) => {
+    btn.classList.toggle('active', Math.abs(Number(btn.dataset.imgSize) - pct) <= 2);
+  });
+  positionImageControlBar();
+  if (dirty) markDirty();
+}
+
+function positionImageControlBar() {
+  const bar = $('imgControlBar');
+  if (!bar || !selectedImgBlock || !editorCanvas.contains(selectedImgBlock)) {
+    if (bar) bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const rect = selectedImgBlock.getBoundingClientRect();
+  const bw = bar.offsetWidth || 360;
+  const bh = bar.offsetHeight || 38;
+  const left = Math.max(10, Math.min(window.innerWidth - bw - 10, rect.left + rect.width / 2 - bw / 2));
+  let top = rect.top - bh - 10;
+  if (top < 64) top = Math.min(window.innerHeight - bh - 12, rect.bottom + 10);
+  bar.style.left = `${left}px`;
+  bar.style.top = `${top}px`;
+}
+
+function clearImageSelection() {
+  if (selectedImgBlock) {
+    selectedImgBlock.classList.remove('is-img-selected');
+    selectedImgBlock.querySelectorAll(':scope > .wx-img-resize-handle, :scope > .wx-img-size-badge').forEach((el) => el.remove());
+  }
+  selectedImgBlock = null;
+  selectedSingleFig = null;
+  const bar = $('imgControlBar');
+  if (bar) bar.hidden = true;
+}
+
+function attachResizeHandle(block) {
+  if (!block || block.querySelector(':scope > .wx-img-resize-handle')) return;
+  const handle = document.createElement('div');
+  handle.className = 'wx-img-resize-handle';
+  handle.setAttribute('contenteditable', 'false');
+  handle.title = '左右拖动调整照片大小';
+  block.appendChild(handle);
+
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    handle.setPointerCapture?.(e.pointerId);
+    const canvasWidth = editorCanvas.clientWidth || 700;
+    const startX = e.clientX;
+    const startRect = block.getBoundingClientRect();
+    const startWidthPx = startRect.width;
+
+    let badge = block.querySelector(':scope > .wx-img-size-badge');
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.className = 'wx-img-size-badge';
+      block.appendChild(badge);
+    }
+    badge.textContent = `${getBlockWidthPct(block)}%`;
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      // 照片居中排布，拖动右边柄时宽度按 2 倍灵敏度变化，边缘自然跟手
+      const nextPx = startWidthPx + dx * 2;
+      const pct = Math.min(100, Math.max(20, Math.round((nextPx / canvasWidth) * 100)));
+      applyBlockWidthPct(block, pct, { dirty: false });
+      badge.textContent = `${pct}%`;
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      badge?.remove();
+      markDirty();
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}
+
+function selectImageBlock(block, fig = null) {
+  if (!block || !editorCanvas.contains(block)) {
+    clearImageSelection();
+    return;
+  }
+  if (selectedImgBlock && selectedImgBlock !== block) {
+    clearImageSelection();
+  }
+  selectedImgBlock = block;
+  selectedSingleFig = fig || (block.matches('figure.wx-figure') ? block : block.querySelector('figure.wx-figure'));
+  block.classList.add('is-img-selected');
+  attachResizeHandle(block);
+
+  const isRow = block.classList.contains('wx-img-row');
+  const figsInRow = isRow ? block.querySelectorAll(':scope > figure.wx-figure').length : 0;
+  const hasSlot = isRow && Boolean(block.querySelector(':scope > .wx-img-slot'));
+
+  $('imgAddPairBtn').hidden = isRow;
+  const adj = !isRow ? findAdjacentStandaloneFigure(block) : null;
+  $('imgMergeAdjBtn').hidden = isRow || !adj;
+  $('imgSwapPairBtn').hidden = !(isRow && figsInRow >= 2);
+  $('imgEqualHeightBtn').hidden = !(isRow && figsInRow >= 2);
+  $('imgEqualHeightBtn').classList.toggle('active', isRow && block.classList.contains('wx-img-row-equal'));
+  $('imgUnpairBtn').hidden = !(isRow && (figsInRow >= 2 || hasSlot));
+
+  const pct = getBlockWidthPct(block);
+  $('imgWidthSlider').value = String(pct);
+  $('imgWidthPct').textContent = `${pct}%`;
+  $('imgControlBar').querySelectorAll('[data-img-size]').forEach((btn) => {
+    btn.classList.toggle('active', Math.abs(Number(btn.dataset.imgSize) - pct) <= 2);
+  });
+
+  selectionBubble.hidden = true;
+  positionImageControlBar();
+}
+
+function unwrapRowToSingle(row) {
+  if (!row || !row.parentNode) return null;
+  row.querySelectorAll(':scope > .wx-img-slot, :scope > .wx-img-resize-handle, :scope > .wx-img-size-badge').forEach((el) => el.remove());
+  const figs = Array.from(row.querySelectorAll(':scope > figure.wx-figure'));
+  const parent = row.parentNode;
+  if (!figs.length) {
+    row.remove();
+    return null;
+  }
+  figs.forEach((fig) => {
+    fig.removeAttribute('style');
+    fig.removeAttribute('data-width');
+    parent.insertBefore(fig, row);
+  });
+  row.remove();
+  return figs[0];
+}
+
+async function fillPairSlotWithFile(slot, file) {
+  if (!slot || !file || !file.type.startsWith('image/')) return;
+  const row = slot.closest('.wx-img-row');
+  showToast('正在优化并排入右侧照片…', 'info', 1400);
+  try {
+    const fig = await createUploadedFigure(file);
+    slot.replaceWith(fig);
+    activePairSlot = null;
+    if (row) {
+      row.setAttribute('data-width', '100');
+      row.style.width = '100%';
+      selectImageBlock(row, fig);
+    }
+    markDirty();
+    showToast('两张照片已并排就绪（可切换「等高对齐」或互换左右）', 'success', 2400);
+  } catch (err) {
+    showToast(err.message || '照片插入失败', 'error');
+  }
+}
+
+function createPairSlotElement() {
+  const slot = document.createElement('div');
+  slot.className = 'wx-img-slot';
+  slot.setAttribute('contenteditable', 'false');
+  slot.setAttribute('tabindex', '0');
+  slot.innerHTML = `
+    <div class="wx-img-slot-title">+ 放入第 2 张照片</div>
+    <div class="wx-img-slot-hint">点击选图 / 拖入图片 / 直接 ⌘V 粘贴</div>
+    <button type="button" class="wx-img-slot-cancel">取消并排</button>
+  `;
+  slot.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('.wx-img-slot-cancel')) {
+      const row = slot.closest('.wx-img-row');
+      clearImageSelection();
+      const first = unwrapRowToSingle(row);
+      if (first) selectImageBlock(first, first);
+      markDirty();
+      return;
+    }
+    activePairSlot = slot;
+    $('pairImageInput').click();
+  });
+  slot.addEventListener('paste', (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItem = items.find((it) => it.type.startsWith('image/'));
+    if (imgItem) {
+      e.preventDefault();
+      e.stopPropagation();
+      fillPairSlotWithFile(slot, imgItem.getAsFile());
+    }
+  });
+  slot.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    slot.classList.add('drag-over');
+  });
+  slot.addEventListener('dragleave', () => slot.classList.remove('drag-over'));
+  slot.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    slot.classList.remove('drag-over');
+    const file = Array.from(e.dataTransfer?.files || []).find((f) => f.type.startsWith('image/'));
+    if (file) fillPairSlotWithFile(slot, file);
+  });
+  return slot;
+}
+
+function convertFigureToPairWithSlot(fig) {
+  if (!fig || fig.closest('.wx-img-row')) return;
+  clearImageSelection();
+  const row = document.createElement('div');
+  row.className = 'wx-img-row';
+  row.setAttribute('contenteditable', 'false');
+  row.setAttribute('data-width', '100');
+  row.style.width = '100%';
+  fig.removeAttribute('style');
+  fig.removeAttribute('data-width');
+  fig.parentNode.insertBefore(row, fig);
+  row.appendChild(fig);
+  const slot = createPairSlotElement();
+  row.appendChild(slot);
+  activePairSlot = slot;
+  selectImageBlock(row, fig);
+  slot.focus();
+  showToast('可直接 ⌘V 粘贴第 2 张图，或点击右侧虚线框选图', 'info', 2800);
+}
+
+function mergeWithAdjacentFigure(fig) {
+  const adj = findAdjacentStandaloneFigure(fig);
+  if (!adj) return;
+  clearImageSelection();
+  adj.spacers.forEach((s) => s.remove());
+  const firstFig = adj.dir === 'prev' ? adj.target : fig;
+  const secondFig = adj.dir === 'prev' ? fig : adj.target;
+  const row = document.createElement('div');
+  row.className = 'wx-img-row';
+  row.setAttribute('contenteditable', 'false');
+  row.setAttribute('data-width', '100');
+  row.style.width = '100%';
+  firstFig.removeAttribute('style');
+  firstFig.removeAttribute('data-width');
+  secondFig.removeAttribute('style');
+  secondFig.removeAttribute('data-width');
+  firstFig.parentNode.insertBefore(row, firstFig);
+  row.appendChild(firstFig);
+  row.appendChild(secondFig);
+  selectImageBlock(row, firstFig);
+  markDirty();
+  showToast('两张照片已并排合为一行', 'success', 1800);
 }
 
 /**
@@ -797,7 +1149,7 @@ function normalizePastedContent(html, plainText) {
   const prismClasses = new Set([
     'wx-formula-card', 'wx-formula-label', 'wx-formula-expr',
     'wx-poem-block', 'wx-protocol-card', 'wx-protocol-title',
-    'wx-callout', 'wx-section-badge', 'wx-figure',
+    'wx-callout', 'wx-section-badge', 'wx-figure', 'wx-img-row', 'wx-img-row-equal',
   ]);
   const blockTags = new Set([
     'p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside',
@@ -815,10 +1167,18 @@ function normalizePastedContent(html, plainText) {
     if (dropTags.has(tag)) return null;
 
     // 如果是三棱镜自身专属卡片块（从本软件内复制），保留干净卡片结构但去掉杂乱 style
-    const keptClass = Array.from(node.classList || []).find((c) => prismClasses.has(c));
-    if (keptClass) {
+    const keptClasses = Array.from(node.classList || []).filter((c) => prismClasses.has(c));
+    if (keptClasses.length) {
       const clone = document.createElement(tag === 'figure' ? 'figure' : 'div');
-      clone.className = keptClass;
+      clone.className = keptClasses.join(' ');
+      if (node.hasAttribute('data-width')) {
+        const w = Math.min(100, Math.max(20, Number(node.getAttribute('data-width')) || 100));
+        clone.setAttribute('data-width', String(w));
+        clone.style.width = `${w}%`;
+      }
+      if (keptClasses.includes('wx-figure') || keptClasses.includes('wx-img-row')) {
+        clone.setAttribute('contenteditable', 'false');
+      }
       Array.from(node.childNodes).forEach((ch) => {
         const cleaned = cleanNode(ch);
         if (cleaned) clone.appendChild(cleaned);
@@ -1133,6 +1493,7 @@ function updateSelectionBubble() {
 
 // ===== 手机预览器 =====
 function openPhonePreview() {
+  clearImageSelection();
   const art = collectArticlePayload();
   $('phoneTopSiteName').textContent = siteSettings.siteName;
   $('phoneTitle').textContent = art.title || '未命名文章';
@@ -1828,11 +2189,149 @@ function bindEvents() {
     syncToolbarFromSelection();
     updateSelectionBubble();
   });
+  // ===== 选中照片调大小 & 双图并排事件绑定 =====
+  editorCanvas.addEventListener('click', (e) => {
+    if (e.target.closest('figcaption') || e.target.closest('.wx-img-slot')) {
+      return;
+    }
+    const fig = e.target.closest('figure.wx-figure');
+    const row = e.target.closest('.wx-img-row');
+    if (row) {
+      e.preventDefault();
+      selectImageBlock(row, fig);
+      return;
+    }
+    if (fig) {
+      e.preventDefault();
+      selectImageBlock(fig, fig);
+      return;
+    }
+    // 兼容旧文章里未包裹在 figure 里的裸 <img>：点击时自动升级为可调大小的 figure
+    const bareImg = e.target.closest('img');
+    if (bareImg && editorCanvas.contains(bareImg)) {
+      e.preventDefault();
+      const wrap = document.createElement('figure');
+      wrap.className = 'wx-figure';
+      wrap.setAttribute('contenteditable', 'false');
+      const cap = document.createElement('figcaption');
+      cap.setAttribute('contenteditable', 'true');
+      bareImg.parentNode.insertBefore(wrap, bareImg);
+      wrap.appendChild(bareImg);
+      wrap.appendChild(cap);
+      selectImageBlock(wrap, wrap);
+      markDirty();
+      return;
+    }
+    clearImageSelection();
+  });
+
+  $('imgControlBar')?.querySelectorAll('[data-img-size]').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      applyBlockWidthPct(selectedImgBlock, Number(btn.dataset.imgSize));
+    });
+  });
+
+  $('imgWidthSlider')?.addEventListener('input', (e) => {
+    applyBlockWidthPct(selectedImgBlock, Number(e.target.value), { dirty: false });
+  });
+  $('imgWidthSlider')?.addEventListener('change', (e) => {
+    applyBlockWidthPct(selectedImgBlock, Number(e.target.value), { dirty: true });
+  });
+
+  $('imgAddPairBtn')?.addEventListener('click', () => {
+    if (selectedImgBlock && selectedImgBlock.matches('figure.wx-figure')) {
+      convertFigureToPairWithSlot(selectedImgBlock);
+    }
+  });
+
+  $('imgMergeAdjBtn')?.addEventListener('click', () => {
+    if (selectedImgBlock && selectedImgBlock.matches('figure.wx-figure')) {
+      mergeWithAdjacentFigure(selectedImgBlock);
+    }
+  });
+
+  $('imgSwapPairBtn')?.addEventListener('click', () => {
+    if (!selectedImgBlock || !selectedImgBlock.classList.contains('wx-img-row')) return;
+    const figs = Array.from(selectedImgBlock.querySelectorAll(':scope > figure.wx-figure'));
+    if (figs.length >= 2) {
+      selectedImgBlock.insertBefore(figs[1], figs[0]);
+      markDirty();
+      showToast('已互换左右照片位置', 'success', 1400);
+    }
+  });
+
+  $('imgEqualHeightBtn')?.addEventListener('click', () => {
+    if (!selectedImgBlock || !selectedImgBlock.classList.contains('wx-img-row')) return;
+    const isEqual = selectedImgBlock.classList.toggle('wx-img-row-equal');
+    $('imgEqualHeightBtn').classList.toggle('active', isEqual);
+    markDirty();
+    showToast(isEqual ? '已切换为等高对齐裁剪' : '已恢复照片原始比例', 'success', 1500);
+  });
+
+  $('imgUnpairBtn')?.addEventListener('click', () => {
+    if (!selectedImgBlock || !selectedImgBlock.classList.contains('wx-img-row')) return;
+    const row = selectedImgBlock;
+    clearImageSelection();
+    const first = unwrapRowToSingle(row);
+    if (first) selectImageBlock(first, first);
+    markDirty();
+    showToast('已拆分为上下两张照片', 'success', 1500);
+  });
+
+  $('imgDeleteBtn')?.addEventListener('click', () => {
+    if (!selectedImgBlock) return;
+    const block = selectedImgBlock;
+    clearImageSelection();
+    block.remove();
+    markDirty();
+    showToast('照片已移除', 'info', 1400);
+  });
+
+  $('pairImageInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const slot = activePairSlot || editorCanvas.querySelector('.wx-img-slot');
+    if (file && slot) await fillPairSlotWithFile(slot, file);
+  });
+
+  $('editorScrollArea')?.addEventListener('scroll', () => {
+    if (selectedImgBlock) positionImageControlBar();
+  }, { passive: true });
+  window.addEventListener('resize', () => {
+    if (selectedImgBlock) positionImageControlBar();
+  });
+
   document.addEventListener('mousedown', (e) => {
     if (!e.target.closest('#selectionBubble') && !e.target.closest('#editorCanvas')) {
       selectionBubble.hidden = true;
     }
     if (!e.target.closest('#slashMenu')) closeSlashMenu();
+    if (
+      selectedImgBlock &&
+      !e.target.closest('#imgControlBar') &&
+      !e.target.closest('figure.wx-figure') &&
+      !e.target.closest('.wx-img-row')
+    ) {
+      clearImageSelection();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!selectedImgBlock) return;
+    if (e.key === 'Escape') {
+      clearImageSelection();
+    } else if (
+      (e.key === 'Backspace' || e.key === 'Delete') &&
+      document.activeElement?.tagName !== 'FIGCAPTION' &&
+      !document.activeElement?.closest('input, textarea')
+    ) {
+      e.preventDefault();
+      const block = selectedImgBlock;
+      clearImageSelection();
+      block.remove();
+      markDirty();
+    }
   });
 
   // 选中文字悬浮气泡点击

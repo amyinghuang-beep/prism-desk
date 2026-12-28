@@ -308,6 +308,31 @@ export function buildInlineStyledHtml(articleHtml, themeId = 'wechat-classic') {
   root.querySelectorAll('.wx-protocol-card').forEach((el) => {
     el.setAttribute('style', `margin:24px 0;padding:16px 20px;background:#f1eadc;border:1px solid #dfd1bc;border-top:3px solid ${accent};border-radius:8px;color:#433224;`);
   });
+  root.querySelectorAll('figure.wx-figure').forEach((el) => {
+    const w = Number(el.getAttribute('data-width'));
+    const widthStyle = w && w < 100 ? `width:${w}%;` : '';
+    el.setAttribute('style', `margin:20px auto;text-align:center;${widthStyle}max-width:100%;`);
+    const img = el.querySelector('img');
+    if (img) img.setAttribute('style', 'width:100%;max-width:100%;height:auto;border-radius:8px;display:block;margin:0 auto;');
+  });
+  root.querySelectorAll('.wx-img-row').forEach((row) => {
+    const w = Number(row.getAttribute('data-width'));
+    const widthStyle = w && w < 100 ? `width:${w}%;` : 'width:100%;';
+    const isEqual = row.classList.contains('wx-img-row-equal');
+    row.setAttribute('style', `display:flex;gap:12px;margin:20px auto;${widthStyle}max-width:100%;align-items:flex-start;`);
+    row.querySelectorAll('figure.wx-figure').forEach((fig) => {
+      fig.setAttribute('style', 'flex:1;min-width:0;margin:0;text-align:center;');
+      const img = fig.querySelector('img');
+      if (img) {
+        img.setAttribute(
+          'style',
+          isEqual
+            ? 'width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;'
+            : 'width:100%;height:auto;border-radius:8px;display:block;'
+        );
+      }
+    });
+  });
   root.querySelectorAll('img').forEach((el) => {
     el.setAttribute('style', 'max-width:100%;height:auto;border-radius:6px;display:block;margin:16px auto;');
   });

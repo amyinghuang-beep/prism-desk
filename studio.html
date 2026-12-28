@@ -12,9 +12,9 @@
   <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
-  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261228c" />
-  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228c" />
-  <link rel="stylesheet" href="/assets/css/studio.css?v=20261228c" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261228e" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228e" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20261228e" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -285,8 +285,29 @@
 
   <!-- 隐藏文件选择器 -->
   <input type="file" id="inlineImageInput" accept="image/*" hidden />
+  <input type="file" id="pairImageInput" accept="image/*" hidden />
   <input type="file" id="coverImageInput" accept="image/*" hidden />
   <input type="file" id="avatarImageInput" accept="image/*" hidden />
+
+  <!-- 选中图片悬浮缩放与并排工具条 -->
+  <div class="img-control-bar" id="imgControlBar" hidden role="toolbar" aria-label="图片尺寸与并排设置">
+    <button type="button" class="img-ctl-btn" data-img-size="40">小</button>
+    <button type="button" class="img-ctl-btn" data-img-size="65">中</button>
+    <button type="button" class="img-ctl-btn" data-img-size="85">大</button>
+    <button type="button" class="img-ctl-btn" data-img-size="100">全宽</button>
+    <label class="img-ctl-slider-wrap" title="拖动微调照片宽度">
+      <input type="range" class="img-ctl-slider" id="imgWidthSlider" min="20" max="100" step="1" value="100" />
+      <span class="img-ctl-pct" id="imgWidthPct">100%</span>
+    </label>
+    <span class="img-ctl-sep"></span>
+    <button type="button" class="img-ctl-btn" id="imgAddPairBtn" title="在右侧并排放入第 2 张照片">+ 并排加图</button>
+    <button type="button" class="img-ctl-btn" id="imgMergeAdjBtn" hidden title="将相邻的两张照片合并为左右并排">⇄ 与邻图并排</button>
+    <button type="button" class="img-ctl-btn" id="imgSwapPairBtn" hidden title="交换左右两张照片位置">⇄ 互换左右</button>
+    <button type="button" class="img-ctl-btn" id="imgEqualHeightBtn" hidden title="切换两张照片是否裁剪为统一高度">等高对齐</button>
+    <button type="button" class="img-ctl-btn" id="imgUnpairBtn" hidden title="将并排照片拆回上下两张">拆成两张</button>
+    <span class="img-ctl-sep"></span>
+    <button type="button" class="img-ctl-btn danger" id="imgDeleteBtn" title="删除照片">删除</button>
+  </div>
 
   <!-- Slash 命令菜单 -->
   <div class="slash-menu" id="slashMenu" hidden>
@@ -432,6 +453,6 @@
     </div>
   </aside>
 
-  <script type="module" src="/assets/js/studio.js?v=20261228d"></script>
+  <script type="module" src="/assets/js/studio.js?v=20261228e"></script>
 </body>
 </html>
