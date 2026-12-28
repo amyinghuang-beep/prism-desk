@@ -715,20 +715,31 @@ function getSelectedBlocksInEditor() {
     return [p];
   }
 
-  const startBlock = findBlock(range.startContainer);
-  let endBlock = findBlock(range.endContainer);
-
-  // 关键修复：三击选中整段或拖选到行尾时，浏览器常把 range.endContainer 落到“下一段”的偏移 0 处。
-  // 此时下一段实际选中字数为 0，必须排除掉，绝不能把下一段顺带改成标题！
-  if (!range.collapsed && endBlock && endBlock !== startBlock) {
+  const visibleTextInIntersection = (blk) => {
     try {
-      const probe = document.createRange();
-      probe.selectNodeContents(endBlock);
-      probe.setEnd(range.endContainer, range.endOffset);
-      if (probe.toString().length === 0) {
-        endBlock = null;
+      const bRange = document.createRange();
+      bRange.selectNodeContents(blk);
+      if (range.compareBoundaryPoints(Range.END_TO_START, bRange) >= 0) return '';
+      if (range.compareBoundaryPoints(Range.START_TO_END, bRange) <= 0) return '';
+      const clipped = bRange.cloneRange();
+      if (range.compareBoundaryPoints(Range.START_TO_START, bRange) > 0) {
+        clipped.setStart(range.startContainer, range.startOffset);
       }
-    } catch {}
+      if (range.compareBoundaryPoints(Range.END_TO_END, bRange) < 0) {
+        clipped.setEnd(range.endContainer, range.endOffset);
+      }
+      return clipped.toString().replace(/[\s\u200B\u00A0]+/g, '');
+    } catch {
+      return '';
+    }
+  };
+
+  const startBlock = findBlock(range.startContainer);
+  const endBlock = findBlock(range.endContainer);
+
+  // 折叠光标（未拖选文字）：只精确返回光标所在的唯一块
+  if (range.collapsed) {
+    return startBlock ? [startBlock] : [];
   }
 
   if (!startBlock && !endBlock) return [];
@@ -737,27 +748,10 @@ function getSelectedBlocksInEditor() {
   const allBlocks = Array.from(editorCanvas.querySelectorAll(blockSelector)).filter(
     (b) => !b.closest('.wx-formula-card, .wx-protocol-card, .wx-poem-block, .wx-callout, figure')
   );
-  const touched = allBlocks.filter((b) => {
-    try {
-      if (!range.intersectsNode(b)) return false;
-      // 再次精确校验：如果该块的实际重叠部分为空（如刚好擦到下一段开头 offset=0），排除之
-      if (!range.collapsed && b !== startBlock) {
-        const bRange = document.createRange();
-        bRange.selectNodeContents(b);
-        if (range.compareBoundaryPoints(Range.END_TO_START, bRange) === 0) return false;
-        if (b.contains(range.endContainer)) {
-          const tail = document.createRange();
-          tail.selectNodeContents(b);
-          tail.setEnd(range.endContainer, range.endOffset);
-          if (tail.toString().length === 0) return false;
-        }
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  return touched.length ? touched : [startBlock || endBlock].filter(Boolean);
+  // 严格校验：只有“选区与该块实际相交部分包含至少 1 个可见字符”时才纳入，彻底杜绝拖选/三击误伤下一行或上一行！
+  const touched = allBlocks.filter((b) => visibleTextInIntersection(b).length > 0);
+  if (touched.length) return touched;
+  return [startBlock || endBlock].filter(Boolean);
 }
 
 // 将 <li> 从 <ul>/<ol> 中干净提升为顶层 <p>（若在列表中间则自动把列表一分为二）
@@ -979,35 +973,45 @@ function setBlockTag(targetTag) {
   restoreSelection();
   let blocks = getLeafSelectedBlocksInEditor();
 
-  // 如果当前段落里混有 <br> 软换行，且只选中了其中一行，先按 <br> 拆成独立段落再只改选中的那一行！
+  // 如果当前块（无论 P / DIV / H1-H3 / LI）里混有 <br> 软换行，先把所有行按 <br> 拆成独立段落，再只把选中的那一行改成标题！
   const selBefore = window.getSelection();
-  if (blocks.length === 1 && blocks[0].tagName === 'P' && blocks[0].querySelector('br')) {
-    const p = blocks[0];
-    const parts = p.innerHTML.split(/<br\s*\/?>/i).map((s) => s.trim()).filter(Boolean);
+  if (
+    blocks.length === 1 &&
+    ['P', 'DIV', 'H1', 'H2', 'H3', 'LI'].includes(blocks[0].tagName) &&
+    blocks[0].querySelector('br')
+  ) {
+    const blk = blocks[0];
+    const parts = blk.innerHTML.split(/<br\s*\/?>/i).map((s) => s.trim()).filter(Boolean);
     if (parts.length > 1) {
-      const selText = (selBefore?.toString() || '').trim();
-      let targetIdx = 0;
+      const selText = (selBefore?.toString() || '').replace(/[\s\u200B\u00A0]+/g, '');
+      let targetIndices = [];
       if (selText) {
-        const foundIdx = parts.findIndex((htmlPart) => {
+        parts.forEach((htmlPart, idx) => {
           const tmp = document.createElement('div');
           tmp.innerHTML = htmlPart;
-          return (tmp.textContent || '').includes(selText);
+          const linePlain = (tmp.textContent || '').replace(/[\s\u200B\u00A0]+/g, '');
+          if (linePlain && (linePlain.includes(selText) || selText.includes(linePlain))) {
+            targetIndices.push(idx);
+          }
         });
-        if (foundIdx >= 0) targetIdx = foundIdx;
-      } else if (selBefore && selBefore.rangeCount) {
-        const pre = document.createRange();
-        pre.selectNodeContents(p);
-        pre.setEnd(selBefore.anchorNode, selBefore.anchorOffset);
-        targetIdx = Math.min(parts.length - 1, pre.cloneContents().querySelectorAll('br').length);
       }
-      const splitPs = parts.map((htmlPart) => {
-        const np = document.createElement('p');
+      if (!targetIndices.length && selBefore && selBefore.rangeCount) {
+        const pre = document.createRange();
+        pre.selectNodeContents(blk);
+        pre.setEnd(selBefore.anchorNode, selBefore.anchorOffset);
+        targetIndices = [Math.min(parts.length - 1, pre.cloneContents().querySelectorAll('br').length)];
+      }
+      if (!targetIndices.length) targetIndices = [0];
+
+      const origTag = ['H1', 'H2', 'H3'].includes(blk.tagName) ? blk.tagName.toLowerCase() : 'p';
+      const splitEls = parts.map((htmlPart) => {
+        const np = document.createElement(origTag);
         np.innerHTML = htmlPart;
-        p.parentNode.insertBefore(np, p);
+        blk.parentNode.insertBefore(np, blk);
         return np;
       });
-      p.remove();
-      blocks = [splitPs[targetIdx]];
+      blk.remove();
+      blocks = targetIndices.map((idx) => splitEls[idx]).filter(Boolean);
     }
   }
   if (!blocks.length) {
@@ -2758,15 +2762,47 @@ function bindEvents() {
       }
     }
 
-    // Enter 在空列表项或空引用行时，自动退出缩进回到顶格正文；换行后确保生成标准 <p>
+    // Enter 在标题（H1/H2/H3）里按回车：下一行永远自动切回普通正文 <p>，绝不连带生成下一个标题！
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       const sel = window.getSelection();
-      if (sel && sel.rangeCount && sel.isCollapsed) {
-        const anchorEl = sel.anchorNode.nodeType === Node.ELEMENT_NODE
-          ? sel.anchorNode
-          : sel.anchorNode.parentElement;
+      if (sel && sel.rangeCount) {
+        const range = sel.getRangeAt(0);
+        const anchorEl = range.startContainer.nodeType === Node.ELEMENT_NODE
+          ? range.startContainer
+          : range.startContainer.parentElement;
+
+        const headingEl = anchorEl?.closest?.('h1, h2, h3');
+        if (headingEl && editorCanvas.contains(headingEl)) {
+          e.preventDefault();
+          if (!range.collapsed) range.deleteContents();
+          const tailRange = document.createRange();
+          tailRange.setStart(range.startContainer, range.startOffset);
+          tailRange.setEnd(headingEl, headingEl.childNodes.length);
+          const tailFrag = tailRange.extractContents();
+
+          const nextP = document.createElement('p');
+          nextP.appendChild(tailFrag);
+          if (!nextP.textContent.trim() && !nextP.querySelector('img')) {
+            nextP.innerHTML = '<br>';
+          }
+          if (!headingEl.textContent.trim()) {
+            headingEl.innerHTML = '<br>';
+          }
+          headingEl.parentNode.insertBefore(nextP, headingEl.nextSibling);
+
+          const nr = document.createRange();
+          nr.setStart(nextP, 0);
+          nr.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(nr);
+          saveSelection();
+          syncToolbarFromSelection();
+          markDirty();
+          return;
+        }
+
         const emptyLiOrBq = anchorEl?.closest?.('li, blockquote');
-        if (emptyLiOrBq && editorCanvas.contains(emptyLiOrBq)) {
+        if (sel.isCollapsed && emptyLiOrBq && editorCanvas.contains(emptyLiOrBq)) {
           const curLine = anchorEl.closest('p') || emptyLiOrBq;
           if (!curLine.textContent.trim() && !curLine.querySelector('img')) {
             e.preventDefault();
