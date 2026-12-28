@@ -14,15 +14,37 @@ import {
   logoutAdmin,
   getServerInfo,
   showToast,
-} from './api.js?v=20261228';
-import { escapeHtml, formatDate, formatRelativeDate } from './themes.js';
-import { initFontZoom } from './font-zoom.js';
+} from './api.js?v=20261228b';
+import { escapeHtml, formatDate, formatRelativeDate } from './themes.js?v=20261228b';
+import { initFontZoom } from './font-zoom.js?v=20261228b';
 
 const $ = (id) => document.getElementById(id);
+const NOTE_DRAFT_KEY = 'prism_note_draft_v1';
 
 let allNotes = [];
 let editingNoteId = null;
 let searchQuery = '';
+let isSubmitting = false;
+let pendingSubmitAfterLogin = false;
+
+function clearSavedDraft() {
+  try {
+    localStorage.removeItem(NOTE_DRAFT_KEY);
+  } catch {}
+}
+
+function saveLiveDraft() {
+  if (editingNoteId) return;
+  try {
+    const content = $('studioNoteContent').value;
+    const tag = $('studioNoteTag').value;
+    if (content.trim()) {
+      localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify({ content, tag, at: Date.now() }));
+    } else {
+      localStorage.removeItem(NOTE_DRAFT_KEY);
+    }
+  } catch {}
+}
 
 function renderQuickTags() {
   const existing = [...new Set(allNotes.map((n) => n.tag).filter(Boolean))];
@@ -59,6 +81,7 @@ function setEditMode(note = null) {
     $('studioNoteContent').value = '';
     $('studioNoteTag').value = '';
     $('noteCharCount').textContent = '0 / 1000';
+    clearSavedDraft();
   }
   renderArchiveList();
 }
@@ -198,15 +221,29 @@ async function loadData({ manual = false, skipCache = false } = {}) {
 }
 
 function bindEvents() {
+  window.__prismNotesReady = true;
   const textarea = $('studioNoteContent');
+  const submitBtn = $('submitStudioNoteBtn');
+
   textarea.addEventListener('input', () => {
     $('noteCharCount').textContent = `${textarea.value.length} / 1000`;
+    saveLiveDraft();
   });
+  $('studioNoteTag').addEventListener('input', saveLiveDraft);
 
   const submitForm = async () => {
+    if (isSubmitting) return;
     const content = textarea.value.trim();
     const tag = $('studioNoteTag').value.trim();
-    if (!content) return;
+    if (!content) {
+      showToast('先写点内容再发布吧', 'info', 1600);
+      textarea.focus();
+      return;
+    }
+    isSubmitting = true;
+    const prevLabel = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = editingNoteId ? '保存中…' : '发布中…';
     try {
       if (editingNoteId) {
         allNotes = await updateNoteContent(editingNoteId, { content, tag });
@@ -220,13 +257,27 @@ function bindEvents() {
           showToast('碎念已实时同步到云端与首页', 'success', 1800);
         }
       }
+      pendingSubmitAfterLogin = false;
       setEditMode(null);
       renderQuickTags();
       renderArchiveList();
       updateNotesSyncBadge();
     } catch (err) {
-      if (err.status === 401) openLoginModal();
-      else showToast(err.message || '保存失败', 'error');
+      if (err.status === 401) {
+        pendingSubmitAfterLogin = true;
+        saveLiveDraft();
+        openLoginModal();
+        showToast('登录后会自动帮你发布刚才写的内容', 'info', 2600);
+      } else {
+        showToast(err.message || '保存失败，文字已保留在输入框', 'error', 3200);
+      }
+    } finally {
+      isSubmitting = false;
+      submitBtn.disabled = false;
+      if (submitBtn.textContent === '发布中…' || submitBtn.textContent === '保存中…') {
+        submitBtn.textContent = editingNoteId ? '保存修改' : '发布碎念';
+      }
+      if (!submitBtn.textContent) submitBtn.textContent = prevLabel;
     }
   };
 
@@ -258,7 +309,11 @@ function bindEvents() {
       $('notesLogoutBtn').hidden = false;
       showToast('登录成功', 'success');
       await loadData();
-      textarea.focus();
+      if (pendingSubmitAfterLogin && textarea.value.trim()) {
+        await submitForm();
+      } else {
+        textarea.focus();
+      }
     } catch (err) {
       $('notesLoginError').textContent = err.message || '密码不正确';
     }

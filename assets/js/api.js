@@ -2,8 +2,8 @@
 // 仅在纯静态无后端环境（非云端站点）才降级为 localStorage；
 // 云端站点遇到网络波动绝不静默丢到本地，而是自动暂存待同步队列并在恢复后无损补传！
 
-import { DEFAULT_SETTINGS, DEMO_ARTICLES } from './demo-data.js';
-import { generateCoverDataUrl } from './themes.js';
+import { DEFAULT_SETTINGS, DEMO_ARTICLES } from './demo-data.js?v=20261228b';
+import { generateCoverDataUrl } from './themes.js?v=20261228b';
 
 const LS_ARTICLES_KEY = 'inkpress_articles_v1';
 const LS_NOTES_KEY = 'inkpress_notes_v1';

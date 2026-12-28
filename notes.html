@@ -40,7 +40,7 @@
         <span class="notes-char-count" id="noteCharCount">0 / 1000</span>
       </div>
 
-      <form id="noteStudioForm">
+      <form id="noteStudioForm" onsubmit="return false">
         <textarea
           id="studioNoteContent"
           class="notes-big-textarea"
@@ -90,7 +90,7 @@
       <div class="modal-header">
         <h3 class="modal-title">进入碎念工作台</h3>
       </div>
-      <form id="notesLoginForm">
+      <form id="notesLoginForm" onsubmit="return false">
         <div class="modal-body">
           <p style="margin:0 0 14px;font-size:13.5px;color:var(--text-secondary);">
             请输入创作后台密码，验证后即可自由记录、编辑和管理碎念。
@@ -109,6 +109,50 @@
     </div>
   </div>
 
-  <script type="module" src="/assets/js/notes.js?v=20261228"></script>
+  <script>
+    (function () {
+      var DRAFT_KEY = 'prism_note_draft_v1';
+      var form = document.getElementById('noteStudioForm');
+      var ta = document.getElementById('studioNoteContent');
+      var tag = document.getElementById('studioNoteTag');
+      var cnt = document.getElementById('noteCharCount');
+      try {
+        var raw = localStorage.getItem(DRAFT_KEY);
+        if (raw && ta && !ta.value) {
+          var d = JSON.parse(raw);
+          if (d && d.content) {
+            ta.value = d.content;
+            if (tag && d.tag) tag.value = d.tag;
+            if (cnt) cnt.textContent = ta.value.length + ' / 1000';
+          }
+        }
+      } catch (e) {}
+      var saveDraft = function () {
+        if (!ta) return;
+        try {
+          if (ta.value.trim()) {
+            localStorage.setItem(DRAFT_KEY, JSON.stringify({ content: ta.value, tag: tag ? tag.value : '', at: Date.now() }));
+          } else {
+            localStorage.removeItem(DRAFT_KEY);
+          }
+        } catch (e) {}
+      };
+      if (ta) ta.addEventListener('input', saveDraft);
+      if (tag) tag.addEventListener('input', saveDraft);
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (!window.__prismNotesReady) {
+            var btn = document.getElementById('submitStudioNoteBtn');
+            if (btn) btn.textContent = '正在加载，请稍候…';
+            setTimeout(function () {
+              if (btn && !window.__prismNotesReady) btn.textContent = '请刷新页面后重试（文字已自动保存）';
+            }, 2500);
+          }
+        });
+      }
+    })();
+  </script>
+  <script type="module" src="/assets/js/notes.js?v=20261228b"></script>
 </body>
 </html>

@@ -19,7 +19,7 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261228';
+} from './api.js?v=20261228b';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -33,8 +33,8 @@ import {
   compressImageFile,
   buildInlineStyledHtml,
   htmlToMarkdown,
-} from './themes.js';
-import { initFontZoom } from './font-zoom.js';
+} from './themes.js?v=20261228b';
+import { initFontZoom } from './font-zoom.js?v=20261228b';
 
 const TEXT_COLORS = [
   '#433224', '#6b5542', '#927c68', '#7d5233', '#a64928', '#946f2c',
@@ -1584,6 +1584,9 @@ function bindEvents() {
       $('loginModal').hidden = true;
       $('logoutBtn').hidden = false;
       showToast('登录成功，欢迎回来', 'success');
+      if (isDirty && currentArticle) {
+        await persistCurrentArticle({ silent: false });
+      }
       await loadStudioData();
     } catch (err) {
       $('loginErrorMsg').textContent = err.message || '密码不正确';
