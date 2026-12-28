@@ -335,12 +335,12 @@ function renderSidebarList() {
   });
 }
 
-function loadArticleIntoEditor(article) {
+function loadArticleIntoEditor(article, { syncUrl = true } = {}) {
   clearImageSelection();
   currentArticle = { ...article };
   titleInput.value = article.title || '';
   autoGrowTitle();
-  authorInput.value = article.author || siteSettings.authorName || '';
+  authorInput.value = article.author || siteSettings?.authorName || '';
   tagsInput.value = (article.tags || []).join(', ');
   originalCheck.checked = article.isOriginal !== false;
   summaryInput.value = article.summary || '';
@@ -350,7 +350,7 @@ function loadArticleIntoEditor(article) {
 
   editorCanvas.innerHTML = article.contentHtml || '<p><br></p>';
   normalizeBareDivsToParagraphs(editorCanvas);
-  editorCanvas.setAttribute('data-theme', article.theme || siteSettings.defaultTheme || 'warm-paper');
+  editorCanvas.setAttribute('data-theme', article.theme || siteSettings?.defaultTheme || 'warm-paper');
 
   const isPub = article.status === 'published';
   $('publishBtn').textContent = isPub ? '更新' : '发布';
@@ -365,27 +365,34 @@ function loadArticleIntoEditor(article) {
   renderSidebarList();
 
   isDirty = false;
-  setSaveStatus(article.updatedAt ? `上次保存 ${formatRelativeDate(article.updatedAt)}` : '新建草稿', false);
+  setSaveStatus(
+    article._isUnsaved ? '新建文章' : (article.updatedAt ? `上次保存 ${formatRelativeDate(article.updatedAt)}` : '新建文章'),
+    false
+  );
 
-  const url = new URL(window.location.href);
-  if (article.id) {
-    url.searchParams.set('id', article.id);
+  if (syncUrl) {
+    const url = new URL(window.location.href);
+    if (article.id && !article._isUnsaved) {
+      url.searchParams.set('id', article.id);
+    } else {
+      url.searchParams.delete('id');
+    }
     window.history.replaceState({}, '', url);
   }
 }
 
-function createFreshDraft() {
+function createFreshDraft({ focus = true } = {}) {
   const now = new Date().toISOString();
   const draft = {
     id: `post-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     title: '',
     summary: '',
-    author: siteSettings.authorName || '',
+    author: siteSettings?.authorName || '',
     collection: '',
     tags: [],
     coverUrl: '',
     coverPreset: Math.floor(Math.random() * COVER_PRESETS.length),
-    theme: siteSettings.defaultTheme || 'warm-paper',
+    theme: siteSettings?.defaultTheme || 'warm-paper',
     status: 'draft',
     isOriginal: true,
     pinned: false,
@@ -395,11 +402,11 @@ function createFreshDraft() {
     likes: 0,
     comments: [],
     createdAt: now,
-    updatedAt: now,
+    updatedAt: '',
+    _isUnsaved: true,
   };
-  articles.unshift(draft);
-  loadArticleIntoEditor(draft);
-  titleInput.focus();
+  loadArticleIntoEditor(draft, { syncUrl: true });
+  if (focus) titleInput.focus();
 }
 
 function getCleanEditorHtml() {
@@ -435,10 +442,12 @@ function collectArticlePayload(overrideStatus = null) {
   const contentHtml = getCleanEditorHtml();
   const nextStatus = overrideStatus || currentArticle.status || 'draft';
 
+  const { _isUnsaved, ...baseArticle } = currentArticle;
+
   return {
-    ...currentArticle,
+    ...baseArticle,
     title: titleInput.value.trim(),
-    author: authorInput.value.trim() || siteSettings.authorName,
+    author: authorInput.value.trim() || siteSettings?.authorName || '',
     collection: '',
     tags,
     isOriginal: originalCheck.checked,
@@ -456,6 +465,7 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
     clearTimeout(autosaveTimer);
     autosaveTimer = null;
   }
+  const wasPublished = currentArticle.status === 'published';
   const payload = collectArticlePayload(status);
   if (status === 'published' && !payload.title) {
     showToast('请先输入文章标题再发布', 'error');
@@ -484,7 +494,12 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
 
     if (!silent) {
       if (status === 'published') {
-        showToast('发布成功！文章已上线', 'success');
+        if (!wasPublished) {
+          showToast('发布成功！文章已上线，已为你开启新文章', 'success', 2600);
+          createFreshDraft({ focus: false });
+        } else {
+          showToast('更新成功！文章已同步上线', 'success');
+        }
       } else {
         showToast('草稿已保存', 'success', 1800);
       }
@@ -3179,6 +3194,10 @@ function bindEvents() {
 
   $('viewLiveArticleBtn').addEventListener('click', async () => {
     $('moreActionsMenu').hidden = true;
+    if (currentArticle?._isUnsaved && !isDirty) {
+      showToast('当前是空白新文章，请先写作并保存或发布', 'info');
+      return;
+    }
     if (isDirty) await persistCurrentArticle({ silent: true });
     if (currentArticle?.id) {
       window.open(getArticleUrl(currentArticle.id), '_blank');
@@ -3278,12 +3297,21 @@ async function loadStudioData() {
   const cArticles = getCachedArticles('all');
   const params = new URLSearchParams(window.location.search);
   const targetId = params.get('id');
-  if (cSettings && cArticles && cArticles.length) {
+  if (cSettings) {
     siteSettings = cSettings;
-    articles = cArticles;
     document.title = `创作后台 · ${siteSettings.siteName}`;
-    const cachedFound = targetId ? articles.find((a) => a.id === targetId) : articles[0];
-    if (cachedFound) loadArticleIntoEditor(cachedFound);
+  }
+  if (cArticles && cArticles.length) {
+    articles = cArticles;
+    if (targetId) {
+      const cachedFound = articles.find((a) => a.id === targetId);
+      if (cachedFound) loadArticleIntoEditor(cachedFound);
+    } else if (!currentArticle) {
+      // 直接进入写文章界面时，默认始终是全新的空白文章（不带出已发布文章或旧草稿）
+      createFreshDraft({ focus: true });
+    }
+  } else if (!targetId && !currentArticle) {
+    createFreshDraft({ focus: true });
   }
 
   // 先自动把任何断网暂存/旧版弱网滞留的文章补传到云端
@@ -3305,9 +3333,21 @@ async function loadStudioData() {
     renderSidebarList();
     return;
   }
-  const found = targetId ? articles.find((a) => a.id === targetId) : articles[0];
-  if (found) loadArticleIntoEditor(found);
-  else createFreshDraft();
+
+  if (targetId) {
+    const found = articles.find((a) => a.id === targetId);
+    if (found) loadArticleIntoEditor(found);
+    else createFreshDraft();
+  } else if (!currentArticle || !currentArticle._isUnsaved) {
+    createFreshDraft({ focus: true });
+  } else {
+    // 保持已打开的空白新文章，仅补齐刚拉回来的默认作者名和左侧文章列表
+    if (!authorInput.value && siteSettings?.authorName) {
+      authorInput.value = siteSettings.authorName;
+      currentArticle.author = siteSettings.authorName;
+    }
+    renderSidebarList();
+  }
 }
 
 async function refreshStudioFromCloud() {
