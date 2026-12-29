@@ -30,6 +30,23 @@ const TINT_OPTIONS = [
   { id: 'plum', name: '绛紫', swatch: '#8c72a6' },
 ];
 
+const TEXT_INK_OPTIONS = [
+  { id: '#332418', name: '深棕墨' },
+  { id: '#7d5233', name: '琥珀棕' },
+  { id: '#2e6f49', name: '松烟绿' },
+  { id: '#355c85', name: '靛蓝' },
+  { id: '#a64928', name: '赤陶' },
+  { id: '#6b5387', name: '绛紫' },
+];
+
+const TEXT_SIZE_OPTIONS = [
+  { label: '小', px: 18 },
+  { label: '中', px: 22 },
+  { label: '大', px: 26 },
+  { label: '超大', px: 34 },
+  { label: '巨幅', px: 44 },
+];
+
 let allArticles = [];
 let allNotes = [];
 let boardsState = { activeBoardId: '', boards: [] };
@@ -204,78 +221,15 @@ function fitBoardToView() {
   applyViewportTransform();
 }
 
-// ===== 默认初始化示例白板（首次进入自动铺开全部文章 + 示例分组与关系连线） =====
+// ===== 默认初始化空白白板（不自动铺文章，由用户主动逐张放上去整理） =====
 function createStarterBoard() {
-  const nodes = [];
-  const edges = [];
-  const sections = [];
-
-  const cols = Math.min(3, Math.max(1, allArticles.length));
-  const cardW = 300;
-  const gapX = 68;
-  const gapY = 54;
-  const startX = 120;
-  const startY = 140;
-
-  allArticles.forEach((art, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const tints = ['sand', 'amber', 'sage', 'ocean', 'terra', 'plum'];
-    nodes.push({
-      id: `node-${art.id}`,
-      kind: 'article',
-      refId: art.id,
-      x: startX + col * (cardW + gapX),
-      y: startY + row * (230 + gapY),
-      w: cardW,
-      tint: tints[idx % tints.length],
-    });
-  });
-
-  if (nodes.length >= 2) {
-    const minX = Math.min(...nodes.map((n) => n.x)) - 36;
-    const minY = Math.min(...nodes.map((n) => n.y)) - 58;
-    const maxX = Math.max(...nodes.map((n) => n.x + n.w)) + 36;
-    const maxY = Math.max(...nodes.map((n) => n.y + 220)) + 44;
-    sections.push({
-      id: uid('sec'),
-      title: '思想坐标系 · 可拖动整组',
-      x: minX,
-      y: minY,
-      w: maxX - minX,
-      h: maxY - minY,
-      tint: 'sand',
-    });
-
-    edges.push({
-      id: uid('edge'),
-      from: nodes[0].id,
-      fromPort: 'right',
-      to: nodes[1].id,
-      toPort: 'left',
-      label: '推导',
-      dashed: false,
-    });
-    if (nodes.length >= 3) {
-      edges.push({
-        id: uid('edge'),
-        from: nodes[1].id,
-        fromPort: 'right',
-        to: nodes[2].id,
-        toPort: 'left',
-        label: '落地',
-        dashed: false,
-      });
-    }
-  }
-
   return {
     id: 'board-main',
-    name: '思想关系总览',
-    viewport: { x: 40, y: 30, zoom: 0.95 },
-    sections,
-    nodes,
-    edges,
+    name: '思想关系白板',
+    viewport: { x: 80, y: 60, zoom: 1 },
+    sections: [],
+    nodes: [],
+    edges: [],
   };
 }
 
@@ -415,6 +369,7 @@ function placeOrFocusCard(kind, refId, dropPos = null) {
     y: Math.round(center.y - 80 + (dropPos ? 0 : offset)),
     w: kind === 'note' ? 260 : 300,
     tint: kind === 'note' ? 'amber' : 'sand',
+    collapsed: false,
   };
   board.nodes.push(node);
   clearSelection();
@@ -581,6 +536,31 @@ function renderNodes() {
       const tint = node.tint || 'sand';
       const w = node.w || 300;
 
+      if (node.kind === 'text') {
+        const fontSize = Number(node.fontSize) || 26;
+        const color = node.color || '#332418';
+        const bold = node.bold !== false;
+        const tw = node.w || 360;
+        return `
+          <div class="wb-node wb-text-node ${selected ? 'is-selected' : ''}"
+            data-node-id="${escapeHtml(node.id)}"
+            style="left:${node.x}px;top:${node.y}px;width:${tw}px;">
+            <div class="wb-text-drag-bar">
+              <span class="wb-text-drag-grip">⋮⋮ 拖动文字</span>
+              <button type="button" class="wb-mini-btn" data-remove-node="${escapeHtml(node.id)}" title="删除文字">✕</button>
+            </div>
+            <textarea class="wb-text-input" data-text-input="${escapeHtml(node.id)}" rows="1"
+              style="font-size:${fontSize}px;color:${escapeHtml(color)};font-weight:${bold ? 700 : 500};"
+              placeholder="输入标题或草稿文字…">${escapeHtml(node.text || '')}</textarea>
+            <div class="wb-port wb-port-top" data-port="top" data-owner-id="${escapeHtml(node.id)}"></div>
+            <div class="wb-port wb-port-right" data-port="right" data-owner-id="${escapeHtml(node.id)}"></div>
+            <div class="wb-port wb-port-bottom" data-port="bottom" data-owner-id="${escapeHtml(node.id)}"></div>
+            <div class="wb-port wb-port-left" data-port="left" data-owner-id="${escapeHtml(node.id)}"></div>
+            <div class="wb-resize-corner" data-node-resize="${escapeHtml(node.id)}" title="拖动调整文字宽度"></div>
+          </div>
+        `;
+      }
+
       if (node.kind === 'sticky') {
         return `
           <div class="wb-node wb-sticky wb-tint-${escapeHtml(tint)} ${selected ? 'is-selected' : ''}"
@@ -639,14 +619,15 @@ function renderNodes() {
         `;
       }
 
-      // 文章卡片：清晰展示「文章标题 + 文章摘要」
+      // 文章卡片：可展开（标题 + 摘要） / 可收起（只剩标题）
       const art = getArticleById(node.refId);
       const title = art ? art.title || '无标题文章' : '（文章不存在或已删除）';
       const summary = art ? getArticleSummaryText(art) : '点击右上角 × 可移出白板';
       const tags = (art?.tags || []).slice(0, 2);
       const isPub = art?.status === 'published';
+      const collapsed = Boolean(node.collapsed);
       return `
-        <article class="wb-node wb-tint-${escapeHtml(tint)} ${selected ? 'is-selected' : ''}"
+        <article class="wb-node wb-tint-${escapeHtml(tint)} ${selected ? 'is-selected' : ''} ${collapsed ? 'is-collapsed' : ''}"
           data-node-id="${escapeHtml(node.id)}"
           style="left:${node.x}px;top:${node.y}px;width:${w}px;">
           <div class="wb-node-bar"></div>
@@ -662,7 +643,12 @@ function renderNodes() {
                 <button type="button" class="wb-mini-btn" data-remove-node="${escapeHtml(node.id)}" title="移出白板（不删原文）">✕</button>
               </div>
             </div>
-            <h3 class="wb-node-title">${escapeHtml(title)}</h3>
+            <div class="wb-node-title-row">
+              <h3 class="wb-node-title">${escapeHtml(title)}</h3>
+              <button type="button" class="wb-collapse-btn" data-toggle-collapse="${escapeHtml(node.id)}" title="${collapsed ? '展开显示摘要' : '收起仅保留标题'}">
+                ${collapsed ? '▸ 展开' : '▾ 收起'}
+              </button>
+            </div>
             <p class="wb-node-summary">${escapeHtml(summary)}</p>
             <div class="wb-node-foot">
               <span>${art ? formatDate(art.publishedAt || art.updatedAt) : ''}</span>
@@ -683,6 +669,46 @@ function renderNodes() {
   nodesLayer.querySelectorAll('.wb-node').forEach((nodeEl) => {
     const nodeId = nodeEl.dataset.nodeId;
     const nodeData = board.nodes.find((n) => n.id === nodeId);
+
+    // 纯文字大标题 / 草稿输入（自动撑高 + 选中时显示字号/颜色条）
+    const textTa = nodeEl.querySelector('.wb-text-input');
+    if (textTa) {
+      const autoResizeText = () => {
+        textTa.style.height = 'auto';
+        textTa.style.height = `${Math.max(44, textTa.scrollHeight)}px`;
+      };
+      autoResizeText();
+      textTa.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (!selectedNodeIds.has(nodeId)) {
+          clearSelection();
+          selectedNodeIds.add(nodeId);
+          renderSelectionState();
+          renderContextBar();
+        }
+      });
+      textTa.addEventListener('input', () => {
+        if (nodeData) {
+          nodeData.text = textTa.value;
+          autoResizeText();
+          renderEdges();
+          scheduleSave();
+        }
+      });
+    }
+
+    // 展开 / 收起文章摘要切换
+    nodeEl.querySelector('[data-toggle-collapse]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!nodeData) return;
+      pushUndoSnapshot();
+      nodeData.collapsed = !nodeData.collapsed;
+      renderNodes();
+      renderSections();
+      renderEdges();
+      renderContextBar();
+      scheduleSave();
+    });
 
     // 便签输入
     const ta = nodeEl.querySelector('.wb-sticky-textarea');
@@ -1111,11 +1137,64 @@ function renderContextBar() {
     return;
   }
 
-  // 3. 选中 1 张或多张卡片
+  // 3. 选中 1 张或多张卡片（区分纯文字节点 vs 文章/便签卡片）
   if (selectedNodeIds.size > 0) {
     const ids = [...selectedNodeIds];
     const nodes = ids.map((id) => board.nodes.find((n) => n.id === id)).filter(Boolean);
+
+    // 单独选中纯文字大标题节点：展示专属字号、加粗与文字颜色条
+    if (nodes.length === 1 && nodes[0].kind === 'text') {
+      const tn = nodes[0];
+      const curSize = Number(tn.fontSize) || 26;
+      const curColor = tn.color || '#332418';
+      const isBold = tn.bold !== false;
+      contextBar.hidden = false;
+      contextBar.innerHTML = `
+        <span style="padding:0 5px;opacity:.8;">字号</span>
+        ${TEXT_SIZE_OPTIONS.map(
+          (s) => `<button type="button" class="bcb-btn ${curSize === s.px ? 'active' : ''}" data-txt-size="${s.px}" style="${curSize === s.px ? 'background:#8f5f3b;' : ''}">${s.label}</button>`
+        ).join('')}
+        <button type="button" class="bcb-btn" id="ctxTxtBold" style="${isBold ? 'background:#8f5f3b;' : ''}"><strong>B</strong></button>
+        <span class="bcb-sep"></span>
+        ${TEXT_INK_OPTIONS.map(
+          (c) => `<button type="button" class="bcb-dot ${curColor === c.id ? 'active' : ''}" data-txt-color="${c.id}" style="background:${c.id};" title="${c.name}"></button>`
+        ).join('')}
+        <span class="bcb-sep"></span>
+        <button type="button" class="bcb-btn danger" id="ctxRemoveNodes">删除文字</button>
+      `;
+      contextBar.querySelectorAll('[data-txt-size]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          pushUndoSnapshot();
+          tn.fontSize = Number(btn.dataset.txtSize);
+          renderNodes();
+          renderEdges();
+          renderContextBar();
+          scheduleSave();
+        });
+      });
+      $('ctxTxtBold').addEventListener('click', () => {
+        pushUndoSnapshot();
+        tn.bold = tn.bold === false;
+        renderNodes();
+        renderContextBar();
+        scheduleSave();
+      });
+      contextBar.querySelectorAll('[data-txt-color]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          pushUndoSnapshot();
+          tn.color = btn.dataset.txtColor;
+          renderNodes();
+          renderContextBar();
+          scheduleSave();
+        });
+      });
+      $('ctxRemoveNodes').addEventListener('click', () => removeNodesByIds(ids));
+      return;
+    }
+
     const curTint = nodes.length === 1 ? nodes[0].tint || 'sand' : '';
+    const articleNodes = nodes.filter((n) => n.kind === 'article');
+    const allCollapsed = articleNodes.length > 0 && articleNodes.every((n) => n.collapsed);
     contextBar.hidden = false;
     contextBar.innerHTML = `
       <span style="padding:0 6px;opacity:.8;">${nodes.length > 1 ? `已选 ${nodes.length} 张` : '卡片色'}</span>
@@ -1123,6 +1202,7 @@ function renderContextBar() {
         (t) => `<button type="button" class="bcb-dot ${curTint === t.id ? 'active' : ''}" data-node-tint="${t.id}" style="background:${t.swatch};" title="${t.name}"></button>`
       ).join('')}
       <span class="bcb-sep"></span>
+      ${articleNodes.length > 0 ? `<button type="button" class="bcb-btn" id="ctxToggleCollapse">${allCollapsed ? '▸ 展开摘要' : '▾ 仅显标题'}</button>` : ''}
       ${nodes.length >= 2 ? '<button type="button" class="bcb-btn" id="ctxGroupSelected">合成一个分组</button>' : ''}
       ${nodes.length >= 2 ? '<button type="button" class="bcb-btn" id="ctxAlignRow">横向排齐</button>' : ''}
       ${nodes.length >= 2 ? '<button type="button" class="bcb-btn" id="ctxAlignCol">纵向排齐</button>' : ''}
@@ -1137,6 +1217,16 @@ function renderContextBar() {
         renderContextBar();
         scheduleSave();
       });
+    });
+    $('ctxToggleCollapse')?.addEventListener('click', () => {
+      pushUndoSnapshot();
+      const nextState = !allCollapsed;
+      articleNodes.forEach((n) => (n.collapsed = nextState));
+      renderNodes();
+      renderSections();
+      renderEdges();
+      renderContextBar();
+      scheduleSave();
     });
     $('ctxGroupSelected')?.addEventListener('click', () => groupSelectedNodes());
     $('ctxAlignRow')?.addEventListener('click', () => alignSelectedNodes('row'));
@@ -1245,6 +1335,11 @@ function renderAll() {
   renderEdges();
   renderContextBar();
   applyViewportTransform();
+  const board = getActiveBoard();
+  const emptyHint = $('boardEmptyHint');
+  if (emptyHint && board) {
+    emptyHint.hidden = board.nodes.length > 0 || board.sections.length > 0;
+  }
 }
 
 // ===== 画布平移、双指/滚轮缩放、框选与拖拽放入 =====
@@ -1453,6 +1548,34 @@ function bindCanvasEvents() {
   });
 }
 
+function addTextAt(pos = null) {
+  const board = getActiveBoard();
+  if (!board) return;
+  pushUndoSnapshot();
+  const rect = viewportEl.getBoundingClientRect();
+  const p = pos || screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  const offset = (board.nodes.filter((n) => n.kind === 'text').length % 5) * 20;
+  const node = {
+    id: uid('text'),
+    kind: 'text',
+    x: Math.round(p.x - 160 + (pos ? 0 : offset)),
+    y: Math.round(p.y - 28 + (pos ? 0 : offset)),
+    w: 360,
+    fontSize: 26,
+    color: '#332418',
+    bold: true,
+    text: '',
+  };
+  board.nodes.push(node);
+  clearSelection();
+  selectedNodeIds.add(node.id);
+  renderAll();
+  scheduleSave();
+  setTimeout(() => {
+    nodesLayer.querySelector(`[data-text-input="${CSS.escape(node.id)}"]`)?.focus();
+  }, 30);
+}
+
 function addStickyAt(pos = null) {
   const board = getActiveBoard();
   if (!board) return;
@@ -1549,7 +1672,25 @@ function bindTopbarEvents() {
     scheduleSave();
   });
 
+  $('addTextBtn').addEventListener('click', () => addTextAt());
   $('addStickyBtn').addEventListener('click', () => addStickyAt());
+
+  $('clearBoardBtn').addEventListener('click', () => {
+    const board = getActiveBoard();
+    if (!board || (!board.nodes.length && !board.sections.length)) {
+      showToast('当前白板已经是空白的了', 'info', 1400);
+      return;
+    }
+    if (!confirm('确定清空当前白板上的所有卡片、文字和分组吗？（不会删除任何原文文章）')) return;
+    pushUndoSnapshot();
+    board.sections = [];
+    board.nodes = [];
+    board.edges = [];
+    clearSelection();
+    renderAll();
+    scheduleSave();
+    showToast('已清空当前白板，现在可以从左侧按需放上文章', 'success', 1800);
+  });
 
   $('autoLayoutBtn').addEventListener('click', () => {
     const board = getActiveBoard();
@@ -1689,7 +1830,6 @@ async function boot() {
   } else {
     const starter = createStarterBoard();
     boardsState = { activeBoardId: starter.id, boards: [starter] };
-    scheduleSave();
   }
 
   renderAll();

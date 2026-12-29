@@ -12,9 +12,9 @@
   <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
-  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261229d" />
-  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261229d" />
-  <link rel="stylesheet" href="/assets/css/board.css?v=20261229d" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261229e" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261229e" />
+  <link rel="stylesheet" href="/assets/css/board.css?v=20261229e" />
 </head>
 <body class="board-body">
   <!-- 顶部白板控制栏 -->
@@ -47,9 +47,11 @@
         <button type="button" class="board-tool-btn active" id="toolSelectBtn" data-tool="select" title="选择与框选卡片 (V)">选择 / 框选</button>
         <button type="button" class="board-tool-btn" id="toolPanBtn" data-tool="pan" title="抓手拖动画布 (H / 按住空格)">抓手拖动</button>
       </div>
-      <button type="button" class="btn btn-sm" id="addSectionBtn" title="新建一个可拖动的分组框">+ 新建分组</button>
+      <button type="button" class="btn btn-sm" id="addTextBtn" title="在画布上添加纯文字大标题或草稿">+ 文字</button>
       <button type="button" class="btn btn-sm" id="addStickyBtn" title="添加便签卡片（也可双击画布空白处）">+ 便签</button>
-      <button type="button" class="btn btn-sm btn-ghost" id="autoLayoutBtn" title="将画布上的卡片整齐排列">自动整理</button>
+      <button type="button" class="btn btn-sm" id="addSectionBtn" title="新建一个可拖动的分组框">+ 分组</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="autoLayoutBtn" title="将画布上的卡片整齐排列">整理</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="clearBoardBtn" title="清空当前白板画布（不会删除原文）">清空</button>
       <button type="button" class="btn btn-sm btn-ghost" id="undoBoardBtn" title="撤销上一步 (⌘Z)">↶ 撤销</button>
     </div>
 
@@ -104,6 +106,12 @@
         <div class="board-layer-edge-labels" id="edgeLabelsLayer"></div>
         <!-- 文章 & 便签卡片层 -->
         <div class="board-layer-nodes" id="nodesLayer"></div>
+      </div>
+
+      <!-- 空画布轻提示 -->
+      <div class="board-empty-hint" id="boardEmptyHint" hidden>
+        <div class="beh-title">空白白板已就绪</div>
+        <div class="beh-desc">从左侧「文章库」点击 <strong>+ 放入</strong> 或直接拖拽文章上来；也可点顶部 <strong>+ 文字</strong> 写大标题，或 <strong>+ 分组</strong> 整理关系。</div>
       </div>
 
       <!-- 框选矩形 -->
@@ -164,6 +172,6 @@
     </div>
   </div>
 
-  <script type="module" src="/assets/js/board.js?v=20261229d"></script>
+  <script type="module" src="/assets/js/board.js?v=20261229e"></script>
 </body>
 </html>

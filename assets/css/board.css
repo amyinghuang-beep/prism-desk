@@ -556,6 +556,161 @@ body.board-body {
   color: var(--text-tertiary);
 }
 
+/* 文章卡片：可展开 / 收起（收起时只留干练的标题条） */
+.wb-collapse-btn {
+  border: 1px solid var(--border-light);
+  background: rgba(67, 50, 36, 0.04);
+  color: var(--text-secondary);
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.wb-collapse-btn:hover {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand);
+}
+
+.wb-node.is-collapsed .wb-node-inner {
+  padding: 10px 13px 11px;
+  gap: 0;
+}
+
+.wb-node.is-collapsed .wb-node-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wb-node.is-collapsed .wb-node-title {
+  font-size: 14.5px;
+  line-height: 1.42;
+}
+
+.wb-node.is-collapsed .wb-node-meta-top,
+.wb-node.is-collapsed .wb-node-summary,
+.wb-node.is-collapsed .wb-node-foot {
+  display: none;
+}
+
+.wb-node-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 纯文字大标题 / 草稿节点（无卡片底框，像 Heptabase / Figma 画布文字） */
+.wb-node.wb-text-node {
+  background: transparent;
+  border: 1.5px solid transparent;
+  box-shadow: none;
+  border-radius: 10px;
+}
+
+.wb-node.wb-text-node:hover {
+  border-color: rgba(125, 82, 51, 0.28);
+  background: rgba(251, 248, 241, 0.35);
+  box-shadow: none;
+}
+
+.wb-node.wb-text-node.is-selected {
+  border-color: var(--brand);
+  background: rgba(251, 248, 241, 0.62);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.wb-node.wb-text-node .wb-node-bar {
+  display: none;
+}
+
+.wb-text-drag-bar {
+  height: 18px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  opacity: 0;
+  cursor: grab;
+  transition: opacity 120ms ease;
+}
+
+.wb-node.wb-text-node:hover .wb-text-drag-bar,
+.wb-node.wb-text-node.is-selected .wb-text-drag-bar {
+  opacity: 1;
+}
+
+.wb-text-drag-grip {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  letter-spacing: 1px;
+}
+
+.wb-text-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 2px 10px 10px;
+  border: none;
+  background: transparent;
+  resize: none;
+  outline: none;
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: #332418;
+  user-select: text;
+  cursor: text;
+}
+
+.wb-text-input::placeholder {
+  color: rgba(146, 124, 104, 0.55);
+  font-weight: 600;
+}
+
+/* 空画布温柔提示 */
+.board-empty-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  max-width: 440px;
+  padding: 22px 26px;
+  border-radius: 16px;
+  background: rgba(251, 248, 241, 0.78);
+  border: 1px dashed var(--border-default);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.board-empty-hint[hidden] {
+  display: none !important;
+}
+
+.beh-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.beh-desc {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
 /* 自由便签卡片 */
 .wb-node.wb-sticky {
   background: #fcf6e6;
