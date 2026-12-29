@@ -227,6 +227,13 @@ class InkPressHandler(BaseHTTPRequestHandler):
             notes.sort(key=lambda n: (bool(n.get("pinned")), n.get("createdAt") or ""), reverse=True)
             return self.send_json(200, {"notes": notes})
 
+        if path == "/api/boards":
+            store = load_store()
+            boards_data = store.get("boardsData")
+            if not isinstance(boards_data, dict):
+                boards_data = {"activeBoardId": "", "boards": [], "updatedAt": ""}
+            return self.send_json(200, boards_data)
+
         if path == "/api/articles":
             store = load_store()
             art_id = (qs.get("id") or [""])[0]
@@ -250,6 +257,8 @@ class InkPressHandler(BaseHTTPRequestHandler):
             target = ROOT / "studio.html"
         elif path == "/notes":
             target = ROOT / "notes.html"
+        elif path == "/board":
+            target = ROOT / "board.html"
         elif path == "/article" or path.startswith("/p/"):
             target = ROOT / "article.html"
         else:
@@ -371,6 +380,17 @@ class InkPressHandler(BaseHTTPRequestHandler):
             store["settings"].update(body.get("settings") or {})
             save_store(store)
             return self.send_json(200, {"ok": True, "settings": store["settings"]})
+
+        if path == "/api/boards":
+            store = load_store()
+            boards_data = {
+                "activeBoardId": str(body.get("activeBoardId") or ""),
+                "boards": body.get("boards") if isinstance(body.get("boards"), list) else [],
+                "updatedAt": now_iso(),
+            }
+            store["boardsData"] = boards_data
+            save_store(store)
+            return self.send_json(200, {"ok": True, **boards_data})
 
         if path == "/api/articles":
             store = load_store()

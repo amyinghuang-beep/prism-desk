@@ -15,6 +15,8 @@ const CACHE_SETTINGS_KEY = 'prism_cache_settings_v1';
 const CACHE_ARTICLES_PUB_KEY = 'prism_cache_articles_pub_v1';
 const CACHE_ARTICLES_ALL_KEY = 'prism_cache_articles_all_v1';
 const CACHE_NOTES_KEY = 'prism_cache_notes_v1';
+const CACHE_BOARDS_KEY = 'prism_cache_boards_v1';
+const LS_BOARDS_KEY = 'inkpress_boards_v1';
 
 // 云端站点标识与断网待补传队列（防止手机/电脑弱网时写的内容丢失或滞留本地）
 const KNOWN_API_KEY = 'prism_known_api_v1';
@@ -941,6 +943,47 @@ export function subscribeLiveSync(onRefresh, { intervalMs = 0, cooldownMs = 8000
       if (timer) clearInterval(timer);
     },
   };
+}
+
+export function getCachedBoards() {
+  return readJsonLs(CACHE_BOARDS_KEY, null);
+}
+
+export async function fetchBoards() {
+  await initClient({ force: serverInfo.offline });
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/boards');
+    serverInfo.offline = false;
+    serverInfo.lastSyncedAt = Date.now();
+    writeJsonLs(CACHE_BOARDS_KEY, data);
+    return data;
+  }
+  if (isCloudOrigin() && serverInfo.offline) {
+    return getCachedBoards() || { activeBoardId: '', boards: [] };
+  }
+  const local = readJsonLs(LS_BOARDS_KEY, { activeBoardId: '', boards: [] });
+  writeJsonLs(CACHE_BOARDS_KEY, local);
+  return local;
+}
+
+export async function saveBoards(payload) {
+  writeJsonLs(CACHE_BOARDS_KEY, payload);
+  await initClient({ force: backendMode !== 'api' });
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/boards', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    serverInfo.offline = false;
+    serverInfo.lastSyncedAt = Date.now();
+    writeJsonLs(CACHE_BOARDS_KEY, data);
+    return data;
+  }
+  if (isCloudOrigin()) {
+    throw new Error('网络暂不可用，白板改动已暂存本机');
+  }
+  writeJsonLs(LS_BOARDS_KEY, payload);
+  return payload;
 }
 
 export function resolveCoverUrl(article, siteName = '', variant = 'wide') {

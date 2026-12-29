@@ -6,6 +6,7 @@
     { "source": "/p/:id", "destination": "/article.html" },
     { "source": "/studio", "destination": "/studio.html" },
     { "source": "/notes", "destination": "/notes.html" },
+    { "source": "/board", "destination": "/board.html" },
     { "source": "/article", "destination": "/article.html" }
   ],
   "headers": [

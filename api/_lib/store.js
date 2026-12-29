@@ -412,6 +412,43 @@ export async function removeNote(id) {
   return sortNotes(notes);
 }
 
+// ===== 关系白板（Heptabase 风格画布） =====
+export async function getBoardsData() {
+  const stored = await kvGetJson('boards', null);
+  if (stored && Array.isArray(stored.boards)) {
+    return {
+      activeBoardId: stored.activeBoardId || (stored.boards[0]?.id || ''),
+      boards: stored.boards,
+      updatedAt: stored.updatedAt || '',
+    };
+  }
+  return { activeBoardId: '', boards: [], updatedAt: '' };
+}
+
+export async function saveBoardsData(payload = {}) {
+  const rawBoards = Array.isArray(payload.boards) ? payload.boards.slice(0, 30) : [];
+  const cleanedBoards = rawBoards.map((b, idx) => ({
+    id: sanitizeId(b.id) || `board-${Date.now().toString(36)}-${idx}`,
+    name: String(b.name || '未命名白板').trim().slice(0, 40) || '未命名白板',
+    viewport: {
+      x: Number.isFinite(Number(b.viewport?.x)) ? Number(b.viewport.x) : 0,
+      y: Number.isFinite(Number(b.viewport?.y)) ? Number(b.viewport.y) : 0,
+      zoom: Number.isFinite(Number(b.viewport?.zoom)) ? Math.min(2, Math.max(0.25, Number(b.viewport.zoom))) : 1,
+    },
+    sections: Array.isArray(b.sections) ? b.sections.slice(0, 60) : [],
+    nodes: Array.isArray(b.nodes) ? b.nodes.slice(0, 300) : [],
+    edges: Array.isArray(b.edges) ? b.edges.slice(0, 500) : [],
+    updatedAt: new Date().toISOString(),
+  }));
+  const next = {
+    activeBoardId: sanitizeId(payload.activeBoardId) || (cleanedBoards[0]?.id || ''),
+    boards: cleanedBoards,
+    updatedAt: new Date().toISOString(),
+  };
+  await kvSetJson('boards', next);
+  return next;
+}
+
 export function sanitizeId(raw) {
   return String(raw || '')
     .trim()

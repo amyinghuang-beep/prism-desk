@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF8F1" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>关系白板 · 三棱镜</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="三棱镜" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=5" />
+  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
+  <link rel="manifest" href="/manifest.webmanifest?v=5" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261229d" />
+  <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261229d" />
+  <link rel="stylesheet" href="/assets/css/board.css?v=20261229d" />
+</head>
+<body class="board-body">
+  <!-- 顶部白板控制栏 -->
+  <header class="board-topbar">
+    <div class="board-top-left">
+      <button type="button" class="btn btn-sm btn-ghost" id="toggleLibraryBtn" title="展开/收起左侧文章库">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
+        </svg>
+        <span class="desktop-lbl">文章库</span>
+      </button>
+      <a href="/" class="board-brand" title="返回专栏首页">
+        <img src="/icons/logo.svg" alt="三棱镜" />
+        <span>三棱镜</span>
+      </a>
+      <span class="board-divider"></span>
+      <!-- 多白板切换 -->
+      <div class="board-switcher-wrap">
+        <select id="boardSelect" class="board-select" aria-label="切换白板"></select>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" id="newBoardBtn" title="新建空白白板">+</button>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" id="renameBoardBtn" title="重命名当前白板">✎</button>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" id="deleteBoardBtn" title="删除当前白板">✕</button>
+      </div>
+      <span class="board-save-pill" id="boardSaveStatus">本地预览</span>
+    </div>
+
+    <div class="board-top-center" role="toolbar" aria-label="画布工具">
+      <div class="board-tool-seg">
+        <button type="button" class="board-tool-btn active" id="toolSelectBtn" data-tool="select" title="选择与框选卡片 (V)">选择 / 框选</button>
+        <button type="button" class="board-tool-btn" id="toolPanBtn" data-tool="pan" title="抓手拖动画布 (H / 按住空格)">抓手拖动</button>
+      </div>
+      <button type="button" class="btn btn-sm" id="addSectionBtn" title="新建一个可拖动的分组框">+ 新建分组</button>
+      <button type="button" class="btn btn-sm" id="addStickyBtn" title="添加便签卡片（也可双击画布空白处）">+ 便签</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="autoLayoutBtn" title="将画布上的卡片整齐排列">自动整理</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="undoBoardBtn" title="撤销上一步 (⌘Z)">↶ 撤销</button>
+    </div>
+
+    <div class="board-top-right">
+      <a href="/notes.html" class="btn btn-sm btn-ghost desktop-only">写碎念</a>
+      <a href="/studio.html" class="btn btn-sm btn-primary">写长文</a>
+    </div>
+  </header>
+
+  <!-- 主工作区：左侧文章卡片库 + 右侧无限画布 -->
+  <div class="board-workspace">
+    <aside class="board-library" id="boardLibrary">
+      <div class="library-head">
+        <div class="library-tabs" role="tablist">
+          <button type="button" class="library-tab active" data-lib-tab="articles">长文 <span id="libArticlesCount">0</span></button>
+          <button type="button" class="library-tab" data-lib-tab="notes">碎念 <span id="libNotesCount">0</span></button>
+        </div>
+        <input type="search" id="librarySearch" class="library-search" placeholder="搜索标题、摘要或标签…" />
+        <div class="library-quick-row">
+          <button type="button" class="btn btn-sm" id="placeAllArticlesBtn" style="width:100%;">+ 将全部文章铺到画布</button>
+        </div>
+      </div>
+
+      <div class="library-list" id="libraryList">
+        <div class="library-empty">正在加载文章…</div>
+      </div>
+
+      <div class="library-foot">
+        <span>提示：拖拽左侧卡片到画布；悬停卡片边缘圆点可拉出连线；双指滑动平移、捏合缩放。</span>
+      </div>
+    </aside>
+
+    <!-- 无限点阵画布 -->
+    <main class="board-viewport" id="boardViewport" tabindex="0" aria-label="关系白板无限画布">
+      <div class="board-world" id="boardWorld">
+        <!-- 分组框层（最底层） -->
+        <div class="board-layer-sections" id="sectionsLayer"></div>
+        <!-- 关系连线 SVG 层 -->
+        <svg class="board-layer-edges" id="edgesLayer" aria-hidden="true">
+          <defs>
+            <marker id="prism-arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#8b6546"></path>
+            </marker>
+            <marker id="prism-arrow-active" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#7d5233"></path>
+            </marker>
+          </defs>
+          <g id="edgesGroup"></g>
+          <path id="draftEdgePath" class="draft-edge-path" d="" hidden></path>
+        </svg>
+        <!-- 连线文字标签层 -->
+        <div class="board-layer-edge-labels" id="edgeLabelsLayer"></div>
+        <!-- 文章 & 便签卡片层 -->
+        <div class="board-layer-nodes" id="nodesLayer"></div>
+      </div>
+
+      <!-- 框选矩形 -->
+      <div class="board-marquee" id="boardMarquee" hidden></div>
+
+      <!-- 选中卡片/多选/分组/连线时的悬浮操作条 -->
+      <div class="board-context-bar" id="boardContextBar" hidden></div>
+
+      <!-- 右下角画布缩放控制 -->
+      <div class="board-zoom-hud" aria-label="画布缩放">
+        <button type="button" class="bzh-btn" id="boardZoomOutBtn" title="缩小画布">−</button>
+        <button type="button" class="bzh-val" id="boardZoomResetBtn" title="重置为 100%">100%</button>
+        <button type="button" class="bzh-btn" id="boardZoomInBtn" title="放大画布">+</button>
+        <span class="bzh-sep"></span>
+        <button type="button" class="bzh-btn bzh-fit" id="boardFitBtn" title="自动居中并完整展示所有卡片">适配全图</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- 双击文章卡片：不离开白板快速预览全文 -->
+  <div class="modal-backdrop" id="cardPreviewModal" hidden>
+    <div class="modal-card board-preview-modal">
+      <div class="modal-header">
+        <div style="min-width:0;">
+          <h3 class="modal-title" id="previewModalTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">文章预览</h3>
+          <div id="previewModalMeta" style="font-size:12px;color:var(--text-tertiary);margin-top:2px;"></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <a href="#" target="_blank" class="btn btn-sm" id="previewReadBtn">独立页阅读 ↗</a>
+          <a href="#" target="_blank" class="btn btn-sm btn-primary" id="previewEditBtn">去编辑</a>
+          <button type="button" class="btn btn-ghost btn-icon" id="closePreviewModal">✕</button>
+        </div>
+      </div>
+      <div class="modal-body board-preview-body">
+        <div class="wx-article-body" id="previewModalBody" data-theme="warm-paper"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 登录弹窗（线上部署开启密码保护时使用） -->
+  <div class="modal-backdrop" id="boardLoginModal" hidden>
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-header">
+        <h3 class="modal-title">登录以保存白板</h3>
+        <button type="button" class="btn btn-ghost btn-icon" id="closeBoardLogin">✕</button>
+      </div>
+      <form id="boardLoginForm" onsubmit="return false">
+        <div class="modal-body">
+          <p style="margin:0 0 12px;font-size:13.5px;color:var(--text-secondary);">请输入三棱镜后台密码，验证后白板布局会自动同步到云端。</p>
+          <input type="password" class="form-input" id="boardLoginPassword" placeholder="输入后台密码…" required autocomplete="current-password" />
+          <div class="form-hint" id="boardLoginError" style="color:var(--danger);"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="cancelBoardLogin">暂不保存</button>
+          <button type="submit" class="btn btn-primary">登录并保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/js/board.js?v=20261229d"></script>
+</body>
+</html>
