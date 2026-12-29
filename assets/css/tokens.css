@@ -255,8 +255,225 @@ img {
 }
 
 .font-zoom-btn:hover,
-.font-zoom-val:hover {
+.font-zoom-val:hover,
+.font-zoom-mode-btn:hover {
   background: rgba(251, 248, 241, 0.16);
+}
+
+.font-zoom-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(251, 248, 241, 0.25);
+  margin: 0 2px;
+}
+
+.font-zoom-mode-btn {
+  border: none;
+  background: rgba(251, 248, 241, 0.12);
+  color: #f3e4d2;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: background 120ms ease;
+}
+
+/* 常驻左下角「页面缩放 / 文字缩放」小按钮与弹出面板 */
+.page-zoom-widget {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 9400;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.page-zoom-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: rgba(251, 248, 241, 0.92);
+  backdrop-filter: blur(8px);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.page-zoom-fab:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.page-zoom-fab.is-zoomed {
+  border-color: var(--brand-border);
+  background: #f3e8d8;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.page-zoom-panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 248px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.page-zoom-panel[hidden] {
+  display: none !important;
+}
+
+.pzp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.pzp-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pzp-reset-all {
+  border: none;
+  background: transparent;
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.pzp-reset-all:hover {
+  background: var(--brand-soft);
+}
+
+.pzp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pzp-label {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.pzp-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-light);
+}
+
+.pzp-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pzp-btn:hover {
+  background: var(--bg-subtle);
+}
+
+.pzp-val {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  min-width: 52px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pzp-val:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.pzp-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-light);
+}
+
+.pzp-mode-label {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.pzp-mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-light);
+}
+
+.pzp-mode-opt {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.pzp-mode-opt.active {
+  background: var(--brand);
+  color: #fdfaf4;
+}
+
+@media (max-width: 768px) {
+  .page-zoom-widget {
+    left: 10px;
+    bottom: calc(62px + var(--safe-bottom));
+  }
+  .page-zoom-fab {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
 }
 
 /* 模态框基础 */

@@ -16,7 +16,7 @@ import {
   showToast,
 } from './api.js?v=20261229';
 import { escapeHtml, formatDate, formatRelativeDate } from './themes.js?v=20261228b';
-import { initFontZoom } from './font-zoom.js?v=20261228b';
+import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 const $ = (id) => document.getElementById(id);
 const NOTE_DRAFT_KEY = 'prism_note_draft_v1';

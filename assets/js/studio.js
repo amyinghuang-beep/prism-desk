@@ -37,7 +37,7 @@ import {
   buildInlineStyledHtml,
   htmlToMarkdown,
 } from './themes.js?v=20261228b';
-import { initFontZoom } from './font-zoom.js?v=20261228b';
+import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 const TEXT_COLORS = [
   '#433224', '#6b5542', '#927c68', '#7d5233', '#a64928', '#946f2c',

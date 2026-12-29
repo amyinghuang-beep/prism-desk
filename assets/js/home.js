@@ -21,7 +21,7 @@ import {
   estimateReadMinutes,
   stripHtml,
 } from './themes.js?v=20261228b';
-import { initFontZoom } from './font-zoom.js?v=20261228b';
+import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 let allArticles = [];
 let allNotes = [];

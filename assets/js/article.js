@@ -21,7 +21,7 @@ import {
   sanitizeArticleHtml,
   stripHtml,
 } from './themes.js?v=20261228b';
-import { initFontZoom, getFontScale, setFontScale } from './font-zoom.js?v=20261228b';
+import { initFontZoom, getFontScale, setFontScale } from './font-zoom.js?v=20261229b';
 
 const FONT_SIZES = [
   { label: '标准', px: '16px' },

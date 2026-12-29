@@ -10,6 +10,12 @@ body.studio-body {
   flex-direction: column;
 }
 
+@media (min-width: 961px) {
+  body.studio-body:has(#studioSidebar:not(.collapsed)) .page-zoom-widget {
+    left: 296px;
+  }
+}
+
 /* ====== 顶部主导航栏 ====== */
 .studio-topbar {
   min-height: 54px;
