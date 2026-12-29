@@ -6,20 +6,41 @@ import {
   buildMediaPublicUrl,
 } from './_lib/object-storage.js';
 
-// 优先上传至阿里云 OSS / 腾讯云 COS（香港/新加坡节点）；若未配置则可选回退 Vercel Blob
+async function readRawBuffer(req) {
+  if (Buffer.isBuffer(req.body)) return req.body;
+  if (req.body instanceof Uint8Array) return Buffer.from(req.body);
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+// 优先上传至阿里云 OSS / 腾讯云 COS（香港/新加坡节点）；支持直接二进制上传（免 Base64 膨胀与解析卡顿）及 JSON dataUrl 兼容
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
   if (!isAdminAuthenticated(req)) return sendJson(res, 401, { error: '请先登录创作后台' });
 
   try {
-    const body = await readJsonBody(req);
-    const dataUrl = String(body.dataUrl || '');
-    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-    if (!match) return sendJson(res, 400, { error: '无效的图片格式' });
+    const rawContentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    let mime = '';
+    let buffer = null;
 
-    const mime = match[1];
-    const buffer = Buffer.from(match[2], 'base64');
-    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+    if (rawContentType.startsWith('image/')) {
+      mime = rawContentType;
+      buffer = await readRawBuffer(req);
+      if (!buffer || !buffer.length) return sendJson(res, 400, { error: '图片内容为空' });
+      if (buffer.length > 10 * 1024 * 1024) return sendJson(res, 413, { error: '单张图片不能超过 10MB' });
+    } else {
+      const body = await readJsonBody(req);
+      const dataUrl = String(body.dataUrl || '');
+      const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (!match) return sendJson(res, 400, { error: '无效的图片格式' });
+      mime = match[1];
+      buffer = Buffer.from(match[2], 'base64');
+    }
+
+    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('gif') ? 'gif' : 'jpg';
     const filename = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
 
     // 1. 优先：阿里云 OSS / 腾讯云 COS

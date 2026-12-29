@@ -249,36 +249,86 @@ export function generateCoverDataUrl(title, subtitle, presetIndex = 0, variant =
 }
 
 /**
- * 压缩上传的图片，兼顾高清阅读与快速加载
+ * 极速离主线程压缩为二进制 Blob（免 FileReader Base64 编码与同步 toDataURL 卡顿）
  */
-export function compressImageFile(file, maxWidth = 1400, quality = 0.84) {
+export async function compressImageToBlob(file, maxWidth = 1280, quality = 0.82) {
+  // 小体积 JPEG / WebP 直接快通，省去画布重编码耗时
+  const isFastMime = file.type === 'image/jpeg' || file.type === 'image/webp';
+  const isGif = file.type === 'image/gif';
+  if (isGif && file.size <= 4 * 1024 * 1024) {
+    return { blob: file, width: 0, height: 0, mime: 'image/gif' };
+  }
+
+  let bitmap = null;
+  let imgEl = null;
+  let revokeUrl = '';
+  try {
+    let width = 0;
+    let height = 0;
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+      width = bitmap.width;
+      height = bitmap.height;
+    } else {
+      revokeUrl = URL.createObjectURL(file);
+      imgEl = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('图片解析失败'));
+        im.src = revokeUrl;
+      });
+      width = imgEl.naturalWidth || imgEl.width;
+      height = imgEl.naturalHeight || imgEl.height;
+    }
+
+    if (isFastMime && width <= maxWidth && file.size <= 260 * 1024) {
+      return { blob: file, width, height, mime: file.type };
+    }
+
+    if (width > maxWidth) {
+      height = Math.round((height * maxWidth) / width);
+      width = maxWidth;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(bitmap || imgEl, 0, 0, width, height);
+
+    const mime = file.type === 'image/png' && file.size < 160 * 1024 ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('图片压缩失败'))), mime, quality);
+    });
+    return { blob, width, height, mime };
+  } finally {
+    if (bitmap && typeof bitmap.close === 'function') {
+      try {
+        bitmap.close();
+      } catch {}
+    }
+    if (revokeUrl) URL.revokeObjectURL(revokeUrl);
+  }
+}
+
+export function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(new Error('图片读取失败'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('图片解析失败'));
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxWidth) {
-          height = Math.round((height * maxWidth) / width);
-          width = maxWidth;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        const mime = file.type === 'image/png' && file.size < 250 * 1024 ? 'image/png' : 'image/jpeg';
-        const dataUrl = canvas.toDataURL(mime, quality);
-        resolve({ dataUrl, width, height, mime });
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
+}
+
+/**
+ * 压缩上传的图片，兼顾高清阅读与快速加载（兼容旧调用）
+ */
+export async function compressImageFile(file, maxWidth = 1400, quality = 0.84) {
+  const { blob, width, height, mime } = await compressImageToBlob(file, maxWidth, quality);
+  const dataUrl = await blobToDataUrl(blob);
+  return { dataUrl, blob, width, height, mime };
 }
 
 /**

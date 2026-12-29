@@ -15,6 +15,7 @@ import {
   deleteArticle,
   interactArticle,
   uploadImage,
+  uploadImageBlob,
   resolveLocalImagePath,
   loginAdmin,
   logoutAdmin,
@@ -29,7 +30,7 @@ import {
   setActiveDraftId,
   getActiveDraftId,
   getPendingSyncSummary,
-} from './api.js?v=20261229i';
+} from './api.js?v=20261229j';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -41,9 +42,10 @@ import {
   stripHtml,
   sanitizeArticleHtml,
   compressImageFile,
+  compressImageToBlob,
   buildInlineStyledHtml,
   htmlToMarkdown,
-} from './themes.js?v=20261229f';
+} from './themes.js?v=20261229j';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 const TEXT_COLORS = [
@@ -94,6 +96,16 @@ let savedSelectionRange = null;
 let slashActiveIndex = 0;
 let slashTriggerNode = null;
 let tempAvatarUrl = '';
+// 追踪后台静默上传中的图片，确保 0ms 瞬时上屏的同时，保存/发布前自动替换成永久云端 URL
+const pendingImageUploads = new Map();
+let pendingCoverUpload = null;
+
+async function waitForPendingImageUploads() {
+  const tasks = [...pendingImageUploads.values()];
+  if (pendingCoverUpload) tasks.push(pendingCoverUpload);
+  if (!tasks.length) return;
+  await Promise.allSettled(tasks);
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -267,7 +279,7 @@ function applyCoverFramingToPreview() {
   const zoomVal = $('coverZoomVal');
   if (!img || !box || !currentArticle) return;
 
-  const hasCustom = Boolean(currentArticle.coverUrl);
+  const hasCustom = Boolean(currentArticle.coverUrl || pendingCoverUpload);
   const pos = normalizeCoverPosition(currentArticle.coverPosition);
   box.classList.toggle('has-custom-cover', hasCustom);
   if (hint) hint.hidden = !hasCustom;
@@ -574,8 +586,18 @@ function createFreshDraft({ focus = true, clearActive = false } = {}) {
 
 function getCleanEditorHtml() {
   const clone = editorCanvas.cloneNode(true);
-  clone.querySelectorAll('.wx-img-resize-handle, .wx-img-size-badge').forEach((el) => el.remove());
+  clone.querySelectorAll('.wx-img-resize-handle, .wx-img-size-badge, .wx-img-upload-pill').forEach((el) => el.remove());
   clone.querySelectorAll('.is-img-selected').forEach((el) => el.classList.remove('is-img-selected'));
+  clone.querySelectorAll('.is-img-uploading').forEach((el) => el.classList.remove('is-img-uploading'));
+  clone.querySelectorAll('img[data-cloud-src]').forEach((img) => {
+    const cloudSrc = img.getAttribute('data-cloud-src');
+    if (cloudSrc) img.setAttribute('src', cloudSrc);
+    img.removeAttribute('data-cloud-src');
+    img.removeAttribute('data-local-blob');
+  });
+  clone.querySelectorAll('img[data-local-blob]').forEach((img) => {
+    img.removeAttribute('data-local-blob');
+  });
   normalizeBareDivsToParagraphs(clone);
   // 若有未填入第 2 张图的并排占位槽，保存时自动还原为干净单图
   clone.querySelectorAll('.wx-img-row').forEach((row) => {
@@ -638,6 +660,23 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
   const editSeqAtStart = editSeq;
   const savingArticleId = currentArticle.id;
   const wasPublished = currentArticle.status === 'published';
+
+  // 若仍有刚粘贴的图片在后台极速上传中：手动保存/发布先等它完成（通常 <0.3秒），静默自动保存则等图片传完后由回调自动触发
+  const hasUploadingBlob =
+    Boolean(pendingCoverUpload) ||
+    Boolean(editorCanvas.querySelector('img[data-local-blob]:not([data-cloud-src])'));
+  if (hasUploadingBlob) {
+    if (silent && !status) {
+      setSaveStatus('图片极速同步中…', true);
+      return null;
+    }
+    setSaveStatus('正在完成图片同步…', true);
+    await waitForPendingImageUploads();
+    if (editorSessionGen !== sessionGenAtStart || currentArticle?.id !== savingArticleId) {
+      return null;
+    }
+  }
+
   const payload = collectArticlePayload(status);
 
   // 若是完全空白的未保存新建页且非手动保存，跳过无效空请求
@@ -1606,42 +1645,117 @@ function execEditorAction(action) {
   markDirty();
 }
 
-async function createUploadedFigure(file) {
-  const { dataUrl } = await compressImageFile(file, 1360, 0.84);
-  const finalUrl = await uploadImage(dataUrl, file.name || 'image.jpg');
+/**
+ * 0ms 瞬时上屏 + 后台离主线程极速二进制直传：
+ * 粘贴/选图瞬间就用本机内存 blobUrl 零延迟渲染进编辑器，同时后台压缩直传腾讯云 COS，
+ * 传完后静默写入 data-cloud-src 并在预热完后无缝切换，零卡顿、零二次闪烁、绝不丢图。
+ */
+function createInstantFigureAndUpload(file) {
+  const blobUrl = URL.createObjectURL(file);
   const fig = document.createElement('figure');
-  fig.className = 'wx-figure';
+  fig.className = 'wx-figure is-img-uploading';
   fig.setAttribute('contenteditable', 'false');
+
   const img = document.createElement('img');
-  img.src = finalUrl;
+  img.src = blobUrl;
+  img.setAttribute('data-local-blob', blobUrl);
   img.alt = file.name || '配图';
+
+  const pill = document.createElement('span');
+  pill.className = 'wx-img-upload-pill';
+  pill.textContent = '同步中…';
+
   const cap = document.createElement('figcaption');
   cap.setAttribute('contenteditable', 'true');
+
   fig.appendChild(img);
+  fig.appendChild(pill);
   fig.appendChild(cap);
-  return fig;
+
+  const sessionGenAtPaste = editorSessionGen;
+  const articleIdAtPaste = currentArticle?.id || '';
+
+  const uploadTask = (async () => {
+    try {
+      const { blob } = await compressImageToBlob(file, 1280, 0.82);
+      const finalUrl = await uploadImageBlob(blob, file.name || 'image.jpg');
+
+      const liveImg = Array.from(editorCanvas.querySelectorAll('img[data-local-blob]')).find(
+        (el) => el.getAttribute('data-local-blob') === blobUrl
+      );
+      if (liveImg) {
+        liveImg.setAttribute('data-cloud-src', finalUrl);
+        const liveFig = liveImg.closest('figure.wx-figure');
+        if (liveFig) {
+          liveFig.classList.remove('is-img-uploading');
+          liveFig.querySelectorAll('.wx-img-upload-pill').forEach((p) => p.remove());
+        }
+        // 静默预热云端图片后再替换 src，避免画面重新闪烁或白屏
+        if (finalUrl.startsWith('data:')) {
+          liveImg.src = finalUrl;
+          liveImg.removeAttribute('data-local-blob');
+          URL.revokeObjectURL(blobUrl);
+        } else {
+          const pre = new Image();
+          pre.onload = () => {
+            if (liveImg.isConnected && liveImg.getAttribute('data-local-blob') === blobUrl) {
+              liveImg.src = finalUrl;
+              liveImg.removeAttribute('data-local-blob');
+            }
+            URL.revokeObjectURL(blobUrl);
+          };
+          pre.onerror = () => {
+            // 即使预热失败，data-cloud-src 已确保保存时写入永久云端地址
+          };
+          pre.src = finalUrl;
+        }
+        if (editorSessionGen === sessionGenAtPaste && currentArticle?.id === articleIdAtPaste) {
+          markDirty();
+        }
+      } else {
+        URL.revokeObjectURL(blobUrl);
+      }
+      return finalUrl;
+    } catch (err) {
+      const liveImg = Array.from(editorCanvas.querySelectorAll('img[data-local-blob]')).find(
+        (el) => el.getAttribute('data-local-blob') === blobUrl
+      );
+      if (liveImg) {
+        const liveFig = liveImg.closest('figure.wx-figure');
+        if (liveFig) {
+          liveFig.classList.remove('is-img-uploading');
+          liveFig.querySelectorAll('.wx-img-upload-pill').forEach((p) => {
+            p.textContent = '上传失败';
+            p.classList.add('is-error');
+          });
+        }
+      }
+      showToast(err?.message || '图片同步云端失败，请重试', 'error');
+      throw err;
+    } finally {
+      pendingImageUploads.delete(blobUrl);
+    }
+  })();
+
+  pendingImageUploads.set(blobUrl, uploadTask);
+  return { fig, blobUrl, uploadTask };
 }
 
-async function handleInsertImageFile(file) {
+function handleInsertImageFile(file) {
   if (!file || !file.type.startsWith('image/')) return;
-  // 若当前有打开的「并排第 2 张图」占位槽，直接填入该槽位
+  // 若当前有打开的「并排第 2 张图」占位槽，直接 0ms 填入该槽位
   const activeSlot = editorCanvas.querySelector('.wx-img-slot');
   if (activeSlot) {
-    await fillPairSlotWithFile(activeSlot, file);
+    fillPairSlotWithFile(activeSlot, file);
     return;
   }
-  showToast('正在优化并插入图片…', 'info', 1400);
-  try {
-    const fig = await createUploadedFigure(file);
-    insertHtmlAtCaret(`${fig.outerHTML}<p><br></p>`);
-    // 插入后温和提示可点击调整尺寸或并排
-    const allFigs = editorCanvas.querySelectorAll('figure.wx-figure');
-    const lastFig = allFigs[allFigs.length - 1];
-    if (lastFig) selectImageBlock(lastFig, lastFig);
-    showToast('图片已插入，点击照片可拖动调大小或两张并排', 'success', 2400);
-  } catch (err) {
-    showToast(err.message || '图片处理失败', 'error');
-  }
+  const { fig, blobUrl } = createInstantFigureAndUpload(file);
+  insertHtmlAtCaret(`${fig.outerHTML}<p><br></p>`);
+  const insertedImg = Array.from(editorCanvas.querySelectorAll('img[data-local-blob]')).find(
+    (el) => el.getAttribute('data-local-blob') === blobUrl
+  );
+  const insertedFig = insertedImg?.closest('figure.wx-figure');
+  if (insertedFig) selectImageBlock(insertedFig, insertedFig);
 }
 
 // ===== 照片缩放与双图并排交互系统 =====
@@ -1838,24 +1952,18 @@ function unwrapRowToSingle(row) {
   return figs[0];
 }
 
-async function fillPairSlotWithFile(slot, file) {
+function fillPairSlotWithFile(slot, file) {
   if (!slot || !file || !file.type.startsWith('image/')) return;
   const row = slot.closest('.wx-img-row');
-  showToast('正在优化并排入右侧照片…', 'info', 1400);
-  try {
-    const fig = await createUploadedFigure(file);
-    slot.replaceWith(fig);
-    activePairSlot = null;
-    if (row) {
-      row.setAttribute('data-width', '100');
-      row.style.width = '100%';
-      selectImageBlock(row, fig);
-    }
-    markDirty();
-    showToast('两张照片已并排就绪（可切换「等高对齐」或互换左右）', 'success', 2400);
-  } catch (err) {
-    showToast(err.message || '照片插入失败', 'error');
+  const { fig } = createInstantFigureAndUpload(file);
+  slot.replaceWith(fig);
+  activePairSlot = null;
+  if (row) {
+    row.setAttribute('data-width', '100');
+    row.style.width = '100%';
+    selectImageBlock(row, fig);
   }
+  markDirty();
 }
 
 function createPairSlotElement() {
@@ -2761,19 +2869,58 @@ function bindEvents() {
     applyCoverFramingToPreview();
   };
 
-  const applyCoverFile = async (file) => {
-    if (!file || !file.type.startsWith('image/')) return;
-    showToast('正在上传并设置封面…', 'info', 1400);
-    try {
-      const { dataUrl } = await compressImageFile(file, 1410, 0.86);
-      currentArticle.coverUrl = await uploadImage(dataUrl, file.name || 'cover.jpg');
-      currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
-      updateCoverPreview();
-      markDirty();
-      showToast('封面图已更新，可直接拖动画面调整构图', 'success', 2000);
-    } catch (err) {
-      showToast(err.message || '封面上传失败', 'error');
+  const applyCoverFile = (file) => {
+    if (!file || !file.type.startsWith('image/') || !currentArticle) return;
+    const targetGen = editorSessionGen;
+    const targetId = currentArticle.id;
+    const blobUrl = URL.createObjectURL(file);
+
+    // 0ms 瞬时上屏封面预览，立刻可以拖动调整构图！
+    currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
+    $('coverPreviewImg').src = blobUrl;
+    $('coverDropZone')?.classList.add('has-custom-cover');
+    const hint = $('coverDragHint');
+    if (hint) {
+      hint.hidden = false;
+      hint.textContent = '同步封面中…';
     }
+    const bar = $('coverFramingBar');
+    if (bar) bar.hidden = false;
+    applyCoverFramingToPreview();
+
+    const task = (async () => {
+      try {
+        const { blob } = await compressImageToBlob(file, 1400, 0.84);
+        const cloudUrl = await uploadImageBlob(blob, file.name || 'cover.jpg');
+        if (editorSessionGen === targetGen && currentArticle?.id === targetId) {
+          currentArticle.coverUrl = cloudUrl;
+          if (hint) hint.textContent = '✥ 拖动调整构图';
+          const urlInput = $('coverUrlInput');
+          if (urlInput && document.activeElement !== urlInput && !cloudUrl.startsWith('data:')) {
+            urlInput.value = cloudUrl;
+          }
+          // 后台预热后再切换，画面完全不闪烁
+          const pre = new Image();
+          pre.onload = () => {
+            if (editorSessionGen === targetGen && currentArticle?.id === targetId && $('coverPreviewImg').src === blobUrl) {
+              $('coverPreviewImg').src = cloudUrl;
+            }
+            URL.revokeObjectURL(blobUrl);
+          };
+          pre.src = cloudUrl;
+          markDirty();
+        } else {
+          URL.revokeObjectURL(blobUrl);
+        }
+      } catch (err) {
+        URL.revokeObjectURL(blobUrl);
+        if (hint) hint.textContent = '✥ 拖动调整构图';
+        showToast(err?.message || '封面上传失败', 'error');
+      } finally {
+        if (pendingCoverUpload === task) pendingCoverUpload = null;
+      }
+    })();
+    pendingCoverUpload = task;
   };
 
   const applyCoverUrlOrPath = async (raw) => {
@@ -2894,7 +3041,7 @@ function bindEvents() {
   const coverZoomRange = $('coverZoomRange');
 
   coverBox?.addEventListener('pointerdown', (e) => {
-    if (!currentArticle?.coverUrl) return;
+    if (!currentArticle || (!currentArticle.coverUrl && !pendingCoverUpload)) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const rect = coverBox.getBoundingClientRect();
     const pos = normalizeCoverPosition(currentArticle.coverPosition);
@@ -2963,7 +3110,7 @@ function bindEvents() {
   coverBox?.addEventListener('pointercancel', endCoverDrag);
 
   coverZoomRange?.addEventListener('input', () => {
-    if (!currentArticle?.coverUrl) return;
+    if (!currentArticle || (!currentArticle.coverUrl && !pendingCoverUpload)) return;
     const pos = normalizeCoverPosition(currentArticle.coverPosition);
     currentArticle.coverPosition = normalizeCoverPosition({
       ...pos,
@@ -3505,22 +3652,30 @@ function bindEvents() {
     });
   });
 
-  // 粘贴处理：图片自动压缩上传；文字/网页内容自动清洗外部字体/字号/底色，完全套用三棱镜默认格式
+  // 粘贴处理：纯图片 0ms 瞬时上屏（跳过慢速剪贴板 HTML 转换）；文字/网页内容自动清洗格式
   editorCanvas.addEventListener('paste', (e) => {
     const cd = e.clipboardData;
     if (!cd) return;
     const items = Array.from(cd.items || []);
-    const imgItem = items.find((it) => it.type.startsWith('image/'));
+    const imgItems = items.filter((it) => it.type.startsWith('image/'));
+
+    if (imgItems.length) {
+      const hasTextItem = items.some((it) => it.type === 'text/plain');
+      const plainFast = hasTextItem ? (cd.getData('text/plain') || '').trim() : '';
+      const isJustFilename = !plainFast || /^[^\n\r]{1,180}\.(png|jpe?g|webp|gif|heic|bmp|tiff?)$/i.test(plainFast);
+      if (isJustFilename) {
+        e.preventDefault();
+        saveSelection();
+        imgItems.forEach((it) => {
+          const f = it.getAsFile();
+          if (f) handleInsertImageFile(f);
+        });
+        return;
+      }
+    }
+
     const htmlData = cd.getData('text/html') || '';
     const textData = cd.getData('text/plain') || '';
-
-    // 仅复制图片（没有文字）时，直接上传插图
-    if (imgItem && !textData.trim() && !htmlData.replace(/<[^>]+>/g, '').trim()) {
-      e.preventDefault();
-      saveSelection();
-      handleInsertImageFile(imgItem.getAsFile());
-      return;
-    }
 
     if (htmlData || textData) {
       e.preventDefault();
