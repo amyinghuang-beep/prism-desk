@@ -25,7 +25,7 @@
     {
       "source": "/api/media",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=1800, stale-while-revalidate=3600" }
+        { "key": "Cache-Control", "value": "public, max-age=31536000, s-maxage=31536000, immutable" }
       ]
     }
   ]

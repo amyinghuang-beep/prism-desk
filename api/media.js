@@ -1,13 +1,25 @@
-import { getObjectStorageConfig, getPresignedMediaUrl } from './_lib/object-storage.js';
+import { getObjectStorageConfig, getBinaryObject } from './_lib/object-storage.js';
 import { sendJson } from './_lib/store.js';
 
+function guessImageMime(key, fallbackType = '') {
+  if (fallbackType && fallbackType.startsWith('image/')) return fallbackType;
+  const lower = String(key || '').toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  return 'image/jpeg';
+}
+
 /**
- * 私有 Bucket 图片直连跳转接口：
- * 仅允许访问 media/ 目录下的图片，302 跳转至阿里云 OSS / 腾讯云 COS 1 小时签名直链，
- * 浏览器直接从香港/新加坡对象存储拉图，不消耗 Vercel 图片流量，且 Bucket 可保持默认「私有」安全模式！
+ * 同源图片直出代理接口（香港节点 hkg1 直连腾讯云香港 COS）：
+ * - 彻底消除 302 跨域跳转至 *.myqcloud.com 导致的 Safari 网页 App 裂图、签名过期与 COS 强制 attachment 下载问题；
+ * - 每张上传图片均有唯一随机文件名，配合 1 年 immutable 浏览器 + CDN 缓存，每张图只从腾讯云拉取一次，几乎零 COS 下行流量。
  */
 export default async function handler(req, res) {
-  if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' });
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return sendJson(res, 405, { error: 'Method not allowed' });
+  }
 
   const cfg = getObjectStorageConfig();
   if (!cfg.enabled) return sendJson(res, 404, { error: '对象存储未配置' });
@@ -21,13 +33,22 @@ export default async function handler(req, res) {
   }
 
   try {
-    // 30 分钟固定时间桶签名（有效 2 小时），确保同一张图签名直链稳定，浏览器充分复用本地缓存、绝不重复消耗 COS 下行流量
-    const signedUrl = getPresignedMediaUrl(key, 7200, { stableBucket: true });
-    res.statusCode = 302;
-    res.setHeader('Location', signedUrl);
-    res.setHeader('Cache-Control', 'public, max-age=1800, stale-while-revalidate=3600');
-    res.end();
+    const obj = await getBinaryObject(key);
+    if (!obj) return sendJson(res, 404, { error: '图片不存在' });
+
+    const mime = guessImageMime(key, obj.contentType);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Content-Length', String(obj.buffer.length));
+    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+    if (obj.etag) res.setHeader('ETag', obj.etag);
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    res.end(obj.buffer);
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || '媒体签名失败' });
+    return sendJson(res, 500, { error: err.message || '图片加载失败' });
   }
 }

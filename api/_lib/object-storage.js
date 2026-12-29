@@ -199,6 +199,23 @@ export async function putBinaryObject(key, buffer, contentType) {
   return true;
 }
 
+export async function getBinaryObject(key) {
+  const res = await signedFetch('GET', key);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`对象存储图片读取失败 (${res.status}): ${txt.slice(0, 200)}`);
+  }
+  const arrayBuffer = await res.arrayBuffer();
+  const contentType = res.headers.get('content-type') || '';
+  const etag = res.headers.get('etag') || '';
+  return {
+    buffer: Buffer.from(arrayBuffer),
+    contentType,
+    etag,
+  };
+}
+
 export async function deleteObject(key) {
   const res = await signedFetch('DELETE', key);
   if (res.status === 404) return true;
