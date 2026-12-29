@@ -10,9 +10,10 @@ import {
   getCachedNotes,
   getServerInfo,
   resolveCoverUrl,
+  buildCoverImgStyle,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229g';
+} from './api.js?v=20261229i';
 import {
   escapeHtml,
   formatDate,
@@ -32,7 +33,19 @@ let lastNotesSig = '';
 
 function computeArticlesSig(list = []) {
   return JSON.stringify(
-    list.map((a) => [a.id, a.title, a.summary, a.coverUrl, a.coverPreset, a.pinned, a.updatedAt, a.views, a.likes, (a.tags || []).join(',')])
+    list.map((a) => [
+      a.id,
+      a.title,
+      a.summary,
+      a.coverUrl,
+      a.coverPreset,
+      a.coverPosition ? `${a.coverPosition.x},${a.coverPosition.y},${a.coverPosition.scale}` : '',
+      a.pinned,
+      a.updatedAt,
+      a.views,
+      a.likes,
+      (a.tags || []).join(','),
+    ])
   );
 }
 
@@ -130,6 +143,7 @@ function renderArticles() {
 
   const [featured, ...rest] = list;
   const featuredCover = resolveCoverUrl(featured, siteSettings.siteName);
+  const featuredCoverStyle = buildCoverImgStyle(featured);
   const featuredWords = countWords(featured.contentHtml);
   const featuredMins = estimateReadMinutes(featuredWords);
   const featuredSummary = featured.summary || stripHtml(featured.contentHtml).slice(0, 110);
@@ -137,7 +151,7 @@ function renderArticles() {
   featuredSlot.innerHTML = `
     <a class="featured-card" href="${getArticleUrl(featured.id)}">
       <div class="featured-cover">
-        <img src="${featuredCover}" alt="${escapeHtml(featured.title)}" loading="eager" />
+        <img src="${featuredCover}" alt="${escapeHtml(featured.title)}" loading="eager"${featuredCoverStyle ? ` style="${featuredCoverStyle}"` : ''} />
       </div>
       <div class="featured-body">
         <div class="article-badges">
@@ -193,7 +207,7 @@ function renderArticles() {
                 </div>
               </div>
               <div class="feed-thumb">
-                <img src="${cover}" alt="${escapeHtml(art.title)}" loading="lazy" />
+                <img src="${cover}" alt="${escapeHtml(art.title)}" loading="lazy"${buildCoverImgStyle(art) ? ` style="${buildCoverImgStyle(art)}"` : ''} />
               </div>
             </a>
           `;

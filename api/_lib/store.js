@@ -287,6 +287,14 @@ export async function upsertArticle(input) {
     tags: Array.isArray(input.tags) ? input.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 10) : [],
     coverUrl: String(input.coverUrl || '').slice(0, 1200000),
     coverPreset: Number.isFinite(Number(input.coverPreset)) ? Number(input.coverPreset) : 0,
+    coverPosition: (() => {
+      const p = input.coverPosition && typeof input.coverPosition === 'object' ? input.coverPosition : existing.coverPosition;
+      if (!p || typeof p !== 'object') return { x: 50, y: 50, scale: 1 };
+      const x = Number.isFinite(Number(p.x)) ? Math.min(100, Math.max(0, Math.round(Number(p.x) * 10) / 10)) : 50;
+      const y = Number.isFinite(Number(p.y)) ? Math.min(100, Math.max(0, Math.round(Number(p.y) * 10) / 10)) : 50;
+      const scale = Number.isFinite(Number(p.scale)) ? Math.min(2.5, Math.max(1, Math.round(Number(p.scale) * 100) / 100)) : 1;
+      return { x, y, scale };
+    })(),
     theme: String(input.theme || 'warm-paper').slice(0, 32),
     status,
     isOriginal: input.isOriginal !== false,

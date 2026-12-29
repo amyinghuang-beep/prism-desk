@@ -20,6 +20,7 @@ import {
   logoutAdmin,
   getServerInfo,
   resolveCoverUrl,
+  normalizeCoverPosition,
   getArticleUrl,
   showToast,
   getVaultEntries,
@@ -28,7 +29,7 @@ import {
   setActiveDraftId,
   getActiveDraftId,
   getPendingSyncSummary,
-} from './api.js?v=20261229g';
+} from './api.js?v=20261229i';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -257,6 +258,36 @@ function renderThemePicker() {
   });
 }
 
+function applyCoverFramingToPreview() {
+  const img = $('coverPreviewImg');
+  const box = $('coverDropZone');
+  const hint = $('coverDragHint');
+  const bar = $('coverFramingBar');
+  const zoomRange = $('coverZoomRange');
+  const zoomVal = $('coverZoomVal');
+  if (!img || !box || !currentArticle) return;
+
+  const hasCustom = Boolean(currentArticle.coverUrl);
+  const pos = normalizeCoverPosition(currentArticle.coverPosition);
+  box.classList.toggle('has-custom-cover', hasCustom);
+  if (hint) hint.hidden = !hasCustom;
+  if (bar) bar.hidden = !hasCustom;
+
+  if (hasCustom) {
+    img.style.objectPosition = `${pos.x}% ${pos.y}%`;
+    img.style.transformOrigin = `${pos.x}% ${pos.y}%`;
+    img.style.transform = `scale(${pos.scale})`;
+    if (zoomRange && document.activeElement !== zoomRange) {
+      zoomRange.value = String(pos.scale);
+    }
+    if (zoomVal) zoomVal.textContent = `${Math.round(pos.scale * 100)}%`;
+  } else {
+    img.style.objectPosition = '50% 50%';
+    img.style.transformOrigin = '50% 50%';
+    img.style.transform = 'scale(1)';
+  }
+}
+
 function updateCoverPreview() {
   if (!currentArticle) return;
   const preview = resolveCoverUrl(
@@ -268,6 +299,7 @@ function updateCoverPreview() {
     siteSettings.siteName
   );
   $('coverPreviewImg').src = preview;
+  applyCoverFramingToPreview();
   const urlInput = $('coverUrlInput');
   if (urlInput && document.activeElement !== urlInput) {
     urlInput.value = currentArticle.coverUrl && !currentArticle.coverUrl.startsWith('data:')
@@ -522,6 +554,7 @@ function createFreshDraft({ focus = true, clearActive = false } = {}) {
     tags: [],
     coverUrl: '',
     coverPreset: Math.floor(Math.random() * COVER_PRESETS.length),
+    coverPosition: { x: 50, y: 50, scale: 1 },
     theme: siteSettings?.defaultTheme || 'warm-paper',
     status: 'draft',
     isOriginal: true,
@@ -580,6 +613,7 @@ function collectArticlePayload(overrideStatus = null) {
     author: authorInput.value.trim() || siteSettings?.authorName || '',
     collection: '',
     tags,
+    coverPosition: normalizeCoverPosition(currentArticle.coverPosition),
     isOriginal: originalCheck.checked,
     summary: summaryInput.value.trim(),
     pinned: pinnedCheck.checked,
@@ -2720,16 +2754,23 @@ function bindEvents() {
     showToast('已从正文自动提取摘要', 'success', 1500);
   });
 
-  // 封面管理（支持上传、拖入、直接 ⌘V 粘贴图片、以及粘贴图片网址/路径）
+  // 封面管理（支持上传、拖入、直接 ⌘V 粘贴图片、粘贴网址/路径、以及直接拖动+缩放调整构图）
+  const resetCoverPosition = () => {
+    if (!currentArticle) return;
+    currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
+    applyCoverFramingToPreview();
+  };
+
   const applyCoverFile = async (file) => {
     if (!file || !file.type.startsWith('image/')) return;
     showToast('正在上传并设置封面…', 'info', 1400);
     try {
       const { dataUrl } = await compressImageFile(file, 1410, 0.86);
       currentArticle.coverUrl = await uploadImage(dataUrl, file.name || 'cover.jpg');
+      currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
       updateCoverPreview();
       markDirty();
-      showToast('封面图已更新', 'success', 1600);
+      showToast('封面图已更新，可直接拖动画面调整构图', 'success', 2000);
     } catch (err) {
       showToast(err.message || '封面上传失败', 'error');
     }
@@ -2743,9 +2784,10 @@ function bindEvents() {
     // 1. 网络链接 / 站内路径 / data URL
     if (/^(https?:\/\/|\/icons\/|\/api\/|data:image\/)/i.test(val)) {
       currentArticle.coverUrl = val;
+      currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
       updateCoverPreview();
       markDirty();
-      showToast('封面链接已应用', 'success', 1600);
+      showToast('封面链接已应用，可直接拖动调整构图', 'success', 1800);
       return;
     }
 
@@ -2755,9 +2797,10 @@ function bindEvents() {
         const localDataUrl = await resolveLocalImagePath(val);
         if (localDataUrl) {
           currentArticle.coverUrl = await uploadImage(localDataUrl, 'cover.png');
+          currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
           updateCoverPreview();
           markDirty();
-          showToast('已自动载入本地封面图片', 'success', 1800);
+          showToast('已自动载入本地封面图片，可直接拖动调整构图', 'success', 1800);
           return;
         }
       } catch (err) {
@@ -2829,6 +2872,7 @@ function bindEvents() {
   $('genCoverBtn').addEventListener('click', () => {
     if (!currentArticle) return;
     currentArticle.coverUrl = '';
+    currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
     currentArticle.coverPreset = ((currentArticle.coverPreset || 0) + 1) % COVER_PRESETS.length;
     updateCoverPreview();
     markDirty();
@@ -2836,9 +2880,107 @@ function bindEvents() {
   $('clearCoverBtn').addEventListener('click', () => {
     if (!currentArticle) return;
     currentArticle.coverUrl = '';
+    currentArticle.coverPosition = { x: 50, y: 50, scale: 1 };
     coverUrlInput.value = '';
     updateCoverPreview();
     markDirty();
+  });
+
+  // 封面直接拖动调整构图 + 缩放滑块（1:1 像素跟随，松手自动保存）
+  let coverDragState = null;
+  const coverBox = $('coverDropZone');
+  const coverImg = $('coverPreviewImg');
+  const coverDragHint = $('coverDragHint');
+  const coverZoomRange = $('coverZoomRange');
+
+  coverBox?.addEventListener('pointerdown', (e) => {
+    if (!currentArticle?.coverUrl) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const rect = coverBox.getBoundingClientRect();
+    const pos = normalizeCoverPosition(currentArticle.coverPosition);
+    const natW = coverImg?.naturalWidth || rect.width;
+    const natH = coverImg?.naturalHeight || rect.height;
+    const coverRatio = Math.max(rect.width / natW, rect.height / natH);
+    const overflowX = Math.max(0, natW * coverRatio * pos.scale - rect.width);
+    const overflowY = Math.max(0, natH * coverRatio * pos.scale - rect.height);
+
+    coverDragState = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: pos.x,
+      startY: pos.y,
+      scale: pos.scale,
+      overflowX,
+      overflowY,
+      boxW: rect.width,
+      boxH: rect.height,
+      moved: false,
+    };
+    try {
+      coverBox.setPointerCapture(e.pointerId);
+    } catch {}
+    coverBox.classList.add('is-dragging');
+    if (coverDragHint) coverDragHint.textContent = '松手即保存构图';
+  });
+
+  coverBox?.addEventListener('pointermove', (e) => {
+    if (!coverDragState || e.pointerId !== coverDragState.pointerId) return;
+    const dx = e.clientX - coverDragState.startClientX;
+    const dy = e.clientY - coverDragState.startClientY;
+    if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) coverDragState.moved = true;
+
+    let nextX = coverDragState.startX;
+    let nextY = coverDragState.startY;
+    // 若该方向存在实际裁切余量，采用精确 1:1 像素映射；否则保持居中不漂移
+    if (coverDragState.overflowX > 2) {
+      nextX = Math.min(100, Math.max(0, coverDragState.startX - (dx / coverDragState.overflowX) * 100));
+    }
+    if (coverDragState.overflowY > 2) {
+      nextY = Math.min(100, Math.max(0, coverDragState.startY - (dy / coverDragState.overflowY) * 100));
+    }
+    currentArticle.coverPosition = normalizeCoverPosition({
+      x: nextX,
+      y: nextY,
+      scale: coverDragState.scale,
+    });
+    applyCoverFramingToPreview();
+  });
+
+  const endCoverDrag = (e) => {
+    if (!coverDragState || (e && e.pointerId !== coverDragState.pointerId)) return;
+    const didMove = coverDragState.moved;
+    try {
+      coverBox.releasePointerCapture(coverDragState.pointerId);
+    } catch {}
+    coverDragState = null;
+    coverBox.classList.remove('is-dragging');
+    if (coverDragHint) coverDragHint.textContent = '✥ 拖动调整构图';
+    if (didMove) markDirty();
+  };
+
+  coverBox?.addEventListener('pointerup', endCoverDrag);
+  coverBox?.addEventListener('pointercancel', endCoverDrag);
+
+  coverZoomRange?.addEventListener('input', () => {
+    if (!currentArticle?.coverUrl) return;
+    const pos = normalizeCoverPosition(currentArticle.coverPosition);
+    currentArticle.coverPosition = normalizeCoverPosition({
+      ...pos,
+      scale: Number(coverZoomRange.value) || 1,
+    });
+    applyCoverFramingToPreview();
+  });
+  coverZoomRange?.addEventListener('change', () => {
+    if (!currentArticle?.coverUrl) return;
+    markDirty();
+  });
+
+  $('resetCoverFramingBtn')?.addEventListener('click', () => {
+    if (!currentArticle?.coverUrl) return;
+    resetCoverPosition();
+    markDirty();
+    showToast('已恢复居中默认构图', 'info', 1400);
   });
   $('uploadCoverBtn').addEventListener('click', () => $('coverImageInput').click());
   $('coverImageInput').addEventListener('change', async (e) => {

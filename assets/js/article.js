@@ -10,8 +10,10 @@ import {
   getLikedSet,
   setLikedLocal,
   getArticleUrl,
+  hasCustomCoverPosition,
+  buildCoverImgStyle,
   showToast,
-} from './api.js?v=20261229g';
+} from './api.js?v=20261229i';
 import {
   escapeHtml,
   formatDate,
@@ -260,7 +262,7 @@ function renderArticle() {
 
     ${
       art.coverUrl
-        ? `<div class="article-hero-cover"><img src="${escapeHtml(normalizeMediaUrl(art.coverUrl))}" alt="${escapeHtml(art.title)}" /></div>`
+        ? `<div class="article-hero-cover ${hasCustomCoverPosition(art) ? 'is-framed' : ''}"><img src="${escapeHtml(normalizeMediaUrl(art.coverUrl))}" alt="${escapeHtml(art.title)}"${hasCustomCoverPosition(art) ? ` style="${buildCoverImgStyle(art)}"` : ''} /></div>`
         : ''
     }
 

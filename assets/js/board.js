@@ -9,7 +9,7 @@ import {
   getServerInfo,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229g';
+} from './api.js?v=20261229i';
 import {
   escapeHtml,
   formatDate,

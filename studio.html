@@ -14,7 +14,7 @@
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
   <link rel="stylesheet" href="/assets/css/tokens.css?v=20261229b" />
   <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228i" />
-  <link rel="stylesheet" href="/assets/css/studio.css?v=20261229g" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20261229i" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -234,9 +234,16 @@
 
         <div class="cover-summary-grid">
           <div>
-            <label class="form-label">文章封面（2.35:1 · 支持拖入或直接 ⌘V 粘贴图片）</label>
-            <div class="cover-preview-box" id="coverDropZone" tabindex="0" title="点击后按 ⌘V 直接粘贴剪贴板图片，或拖入图片文件">
-              <img id="coverPreviewImg" src="" alt="封面预览" />
+            <label class="form-label">文章封面（2.35:1 · 支持拖入、⌘V 粘贴、直接拖动调整构图）</label>
+            <div class="cover-preview-box" id="coverDropZone" tabindex="0" title="拖动画面调整构图，或点击后 ⌘V 粘贴 / 拖入图片">
+              <img id="coverPreviewImg" src="" alt="封面预览" draggable="false" />
+              <span class="cover-drag-hint" id="coverDragHint" hidden>✥ 拖动调整构图</span>
+            </div>
+            <div class="cover-framing-bar" id="coverFramingBar" hidden>
+              <span class="cover-framing-label">缩放</span>
+              <input type="range" id="coverZoomRange" class="cover-zoom-range" min="1" max="2.4" step="0.05" value="1" aria-label="调整封面构图缩放" />
+              <span class="cover-framing-val" id="coverZoomVal">100%</span>
+              <button type="button" class="btn btn-sm btn-ghost cover-framing-reset" id="resetCoverFramingBtn" title="恢复居中默认构图">居中重置</button>
             </div>
             <div class="cover-url-row">
               <input
@@ -493,6 +500,6 @@
     </div>
   </aside>
 
-  <script type="module" src="/assets/js/studio.js?v=20261229h"></script>
+  <script type="module" src="/assets/js/studio.js?v=20261229i"></script>
 </body>
 </html>

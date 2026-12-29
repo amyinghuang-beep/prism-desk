@@ -14,7 +14,7 @@ import {
   logoutAdmin,
   getServerInfo,
   showToast,
-} from './api.js?v=20261229g';
+} from './api.js?v=20261229i';
 import { escapeHtml, formatDate, formatRelativeDate } from './themes.js?v=20261228b';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 

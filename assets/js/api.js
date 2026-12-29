@@ -1290,6 +1290,26 @@ export function resolveCoverUrl(article, siteName = '', variant = 'wide') {
   return generateCoverDataUrl(article.title, article.collection || siteName, article.coverPreset || 0, variant);
 }
 
+export function normalizeCoverPosition(pos) {
+  if (!pos || typeof pos !== 'object') return { x: 50, y: 50, scale: 1 };
+  const x = Number.isFinite(Number(pos.x)) ? Math.min(100, Math.max(0, Math.round(Number(pos.x) * 10) / 10)) : 50;
+  const y = Number.isFinite(Number(pos.y)) ? Math.min(100, Math.max(0, Math.round(Number(pos.y) * 10) / 10)) : 50;
+  const scale = Number.isFinite(Number(pos.scale)) ? Math.min(2.5, Math.max(1, Math.round(Number(pos.scale) * 100) / 100)) : 1;
+  return { x, y, scale };
+}
+
+export function hasCustomCoverPosition(article) {
+  if (!article?.coverUrl) return false;
+  const { x, y, scale } = normalizeCoverPosition(article.coverPosition);
+  return Math.abs(x - 50) > 0.2 || Math.abs(y - 50) > 0.2 || Math.abs(scale - 1) > 0.01;
+}
+
+export function buildCoverImgStyle(article) {
+  if (!article?.coverUrl) return '';
+  const { x, y, scale } = normalizeCoverPosition(article.coverPosition);
+  return `--cover-scale:${scale};object-position:${x}% ${y}%;transform-origin:${x}% ${y}%;transform:scale(${scale});`;
+}
+
 export function getArticleUrl(id) {
   return `/article.html?id=${encodeURIComponent(id)}`;
 }
