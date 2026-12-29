@@ -1039,6 +1039,11 @@ body.studio-body {
   background: rgba(251, 248, 241, 0.16);
 }
 
+.bubble-btn.active {
+  background: #9a6840;
+  color: #fffdf9;
+}
+
 .bubble-dropdown-wrap {
   position: relative;
   display: inline-flex;

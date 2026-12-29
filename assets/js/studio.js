@@ -631,6 +631,71 @@ function updateHighlightColorUi(hex) {
   if (hexInput && document.activeElement !== hexInput) hexInput.value = hex;
 }
 
+function hasVisibleHighlightBg(el) {
+  if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+  const tag = el.tagName.toLowerCase();
+  const bg = (el.style?.backgroundColor || '').trim().toLowerCase();
+  const isTransparent = !bg || bg === 'transparent' || bg === 'inherit' || bg === 'initial' || bg === 'rgba(0, 0, 0, 0)';
+  if (tag === 'mark') return !bg || !isTransparent;
+  if (el.hasAttribute('data-highlight') && !isTransparent) return true;
+  if (tag === 'span' && !isTransparent) return true;
+  return false;
+}
+
+function getSelectionHighlightElement() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || !editorCanvas.contains(sel.anchorNode)) return null;
+  const range = sel.getRangeAt(0);
+
+  // 1. 先检查光标/选区起点是否正落在高亮节点内
+  let node = range.startContainer.nodeType === Node.ELEMENT_NODE
+    ? range.startContainer
+    : range.startContainer.parentElement;
+  while (node && node !== editorCanvas) {
+    if (hasVisibleHighlightBg(node)) return node;
+    node = node.parentElement;
+  }
+
+  // 2. 若拖动选区覆盖了内部的高亮节点，同样视为已高亮
+  if (!range.collapsed) {
+    const candidates = editorCanvas.querySelectorAll('mark, [data-highlight], span[style*="background"]');
+    for (const el of candidates) {
+      if (!hasVisibleHighlightBg(el)) continue;
+      try {
+        if (range.intersectsNode(el)) return el;
+      } catch {}
+    }
+  }
+  return null;
+}
+
+function unwrapElementKeepChildren(el) {
+  const parent = el?.parentNode;
+  if (!parent) return;
+  while (el.firstChild) parent.insertBefore(el.firstChild, el);
+  el.remove();
+}
+
+function cleanupEmptyHighlights() {
+  editorCanvas.querySelectorAll('span[data-highlight], span[style*="background"], mark').forEach((el) => {
+    const bg = (el.style?.backgroundColor || '').trim().toLowerCase();
+    const isTransparent = bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)' || bg === 'inherit' || bg === 'initial';
+    if (isTransparent || (el.tagName === 'SPAN' && !bg && el.hasAttribute('data-highlight'))) {
+      el.removeAttribute('data-highlight');
+      if (el.style) {
+        el.style.backgroundColor = '';
+        el.style.background = '';
+        el.style.padding = '';
+        el.style.borderRadius = '';
+        if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
+      }
+      if (el.tagName === 'MARK' || (el.tagName === 'SPAN' && el.attributes.length === 0)) {
+        unwrapElementKeepChildren(el);
+      }
+    }
+  });
+}
+
 function applyHighlightColor(rawHex) {
   const hex = normalizeHex(rawHex, currentHighlightColor);
   restoreSelection();
@@ -654,7 +719,8 @@ function applyHighlightColor(rawHex) {
     const ok = document.execCommand('hiliteColor', false, hex);
     if (!ok) document.execCommand('backColor', false, hex);
     editorCanvas.querySelectorAll('span[style*="background"]').forEach((el) => {
-      if (el.style.backgroundColor && el.style.backgroundColor !== 'transparent') {
+      const bg = (el.style.backgroundColor || '').trim().toLowerCase();
+      if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') {
         el.setAttribute('data-highlight', '1');
         el.style.padding = '1px 3px';
         el.style.borderRadius = '3px';
@@ -663,27 +729,76 @@ function applyHighlightColor(rawHex) {
   }
   saveSelection();
   updateHighlightColorUi(hex);
+  syncToolbarFromSelection();
   markDirty();
 }
 
 function clearHighlight() {
   restoreSelection();
   const sel = window.getSelection();
-  if (sel && sel.rangeCount) {
-    let node = sel.anchorNode;
-    while (node && node !== editorCanvas) {
-      if (node.nodeType === Node.ELEMENT_NODE && node.tagName.toLowerCase() === 'mark') {
-        const parent = node.parentNode;
-        while (node.firstChild) parent.insertBefore(node.firstChild, node);
-        node.remove();
-        break;
+  if (!sel || !sel.rangeCount || !editorCanvas.contains(sel.anchorNode)) return;
+  const range = sel.getRangeAt(0);
+
+  if (sel.isCollapsed) {
+    const hit = getSelectionHighlightElement();
+    if (hit) unwrapElementKeepChildren(hit);
+  } else {
+    // 若选区完整覆盖或落在 <mark> 内，先处理 <mark> 再用 hiliteColor='transparent' 精确切分局部高亮
+    const marks = Array.from(editorCanvas.querySelectorAll('mark')).filter((m) => {
+      try {
+        return range.intersectsNode(m);
+      } catch {
+        return false;
       }
-      node = node.parentNode;
+    });
+    marks.forEach((m) => unwrapElementKeepChildren(m));
+
+    const ok = document.execCommand('hiliteColor', false, 'transparent');
+    if (!ok) document.execCommand('backColor', false, 'transparent');
+
+    // 再兜底清理选区内仍带高亮属性的 span（防止部分浏览器 hiliteColor('transparent') 不清内层 span）
+    const selAfter = window.getSelection();
+    if (selAfter && selAfter.rangeCount) {
+      const rAfter = selAfter.getRangeAt(0);
+      Array.from(editorCanvas.querySelectorAll('[data-highlight], span[style*="background"]')).forEach((el) => {
+        if (!hasVisibleHighlightBg(el)) return;
+        try {
+          if (rAfter.intersectsNode(el)) {
+            const elRange = document.createRange();
+            elRange.selectNodeContents(el);
+            const fullyCovered =
+              rAfter.compareBoundaryPoints(Range.START_TO_START, elRange) <= 0 &&
+              rAfter.compareBoundaryPoints(Range.END_TO_END, elRange) >= 0;
+            if (fullyCovered) {
+              el.removeAttribute('data-highlight');
+              el.style.backgroundColor = '';
+              el.style.background = '';
+              el.style.padding = '';
+              el.style.borderRadius = '';
+              if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
+              if (el.tagName === 'SPAN' && el.attributes.length === 0) {
+                unwrapElementKeepChildren(el);
+              }
+            }
+          }
+        } catch {}
+      });
     }
   }
-  document.execCommand('hiliteColor', false, 'transparent');
+
+  cleanupEmptyHighlights();
   saveSelection();
+  syncToolbarFromSelection();
   markDirty();
+}
+
+function toggleHighlight() {
+  restoreSelection();
+  if (getSelectionHighlightElement()) {
+    clearHighlight();
+  } else {
+    applyHighlightColor(currentHighlightColor);
+  }
 }
 
 // ===== 统一段落结构：把浏览器偶发生成的裸 <div> 转为标准 <p>，避免行距忽近忽远 =====
@@ -1172,6 +1287,10 @@ function syncToolbarFromSelection() {
   $('bubbleHeadingMenu')?.querySelectorAll('[data-bblock]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.bblock === foundBlock);
   });
+  const bubbleHighlightBtn = selectionBubble.querySelector('[data-baction="highlight"]');
+  if (bubbleHighlightBtn) {
+    bubbleHighlightBtn.classList.toggle('active', Boolean(getSelectionHighlightElement()));
+  }
 }
 
 // ===== 编辑器排版动作 =====
@@ -1197,7 +1316,7 @@ function execEditorAction(action) {
       document.execCommand('insertOrderedList');
       break;
     case 'highlight': {
-      applyHighlightColor(currentHighlightColor);
+      toggleHighlight();
       return;
     }
     case 'blockquote': {
@@ -2658,7 +2777,20 @@ function bindEvents() {
   $('highlightGrid').querySelectorAll('.color-swatch').forEach((sw) => {
     sw.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      applyHighlightColor(sw.dataset.hcolor);
+      restoreSelection();
+      const targetHex = normalizeHex(sw.dataset.hcolor, currentHighlightColor);
+      const hit = getSelectionHighlightElement();
+      // 若选中的文字已经是同一种高亮底色，再点一次直接取消高亮恢复无色
+      if (hit) {
+        const probe = document.createElement('span');
+        probe.style.backgroundColor = targetHex;
+        if (hit.style?.backgroundColor && hit.style.backgroundColor === probe.style.backgroundColor) {
+          clearHighlight();
+          highlightPopover.hidden = true;
+          return;
+        }
+      }
+      applyHighlightColor(targetHex);
       highlightPopover.hidden = true;
     });
   });
