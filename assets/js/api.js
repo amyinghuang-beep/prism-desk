@@ -3,7 +3,7 @@
 // 云端站点遇到网络波动绝不静默丢到本地，而是自动暂存待同步队列并在恢复后无损补传！
 
 import { DEFAULT_SETTINGS, DEMO_ARTICLES } from './demo-data.js?v=20261228b';
-import { generateCoverDataUrl } from './themes.js?v=20261228b';
+import { generateCoverDataUrl, normalizeMediaUrl } from './themes.js?v=20261229f';
 
 const LS_ARTICLES_KEY = 'inkpress_articles_v1';
 const LS_NOTES_KEY = 'inkpress_notes_v1';
@@ -987,7 +987,7 @@ export async function saveBoards(payload) {
 }
 
 export function resolveCoverUrl(article, siteName = '', variant = 'wide') {
-  if (article.coverUrl) return article.coverUrl;
+  if (article.coverUrl) return normalizeMediaUrl(article.coverUrl);
   return generateCoverDataUrl(article.title, article.collection || siteName, article.coverPreset || 0, variant);
 }
 

@@ -9,7 +9,7 @@ import {
   getServerInfo,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229d';
+} from './api.js?v=20261229f';
 import {
   escapeHtml,
   formatDate,
@@ -17,7 +17,7 @@ import {
   stripHtml,
   countWords,
   sanitizeArticleHtml,
-} from './themes.js?v=20261228b';
+} from './themes.js?v=20261229f';
 
 const $ = (id) => document.getElementById(id);
 

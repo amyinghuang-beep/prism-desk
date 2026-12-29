@@ -22,7 +22,7 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229';
+} from './api.js?v=20261229f';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -36,7 +36,7 @@ import {
   compressImageFile,
   buildInlineStyledHtml,
   htmlToMarkdown,
-} from './themes.js?v=20261228b';
+} from './themes.js?v=20261229f';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 const TEXT_COLORS = [
@@ -348,7 +348,7 @@ function loadArticleIntoEditor(article, { syncUrl = true } = {}) {
   pinnedCheck.checked = Boolean(article.pinned);
   commentsCheck.checked = article.allowComments !== false;
 
-  editorCanvas.innerHTML = article.contentHtml || '<p><br></p>';
+  editorCanvas.innerHTML = sanitizeArticleHtml(article.contentHtml || '<p><br></p>');
   normalizeBareDivsToParagraphs(editorCanvas);
   editorCanvas.setAttribute('data-theme', article.theme || siteSettings?.defaultTheme || 'warm-paper');
 

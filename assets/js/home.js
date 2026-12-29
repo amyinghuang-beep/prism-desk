@@ -12,7 +12,7 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229';
+} from './api.js?v=20261229f';
 import {
   escapeHtml,
   formatDate,
@@ -20,7 +20,7 @@ import {
   countWords,
   estimateReadMinutes,
   stripHtml,
-} from './themes.js?v=20261228b';
+} from './themes.js?v=20261229f';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 let allArticles = [];

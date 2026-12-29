@@ -240,7 +240,7 @@ export function buildMediaPublicUrl(key) {
   if (cfg.publicRead) {
     return `https://${cfg.host}/${k}`;
   }
-  return `/api/media?key=${encodeURIComponent(k)}`;
+  return `/api/media?key=${encodeURIComponent(k)}&v=2`;
 }
 
 export function getPresignedMediaUrl(key, ttlSeconds = 7200, opts = {}) {

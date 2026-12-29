@@ -11,7 +11,7 @@ import {
   setLikedLocal,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229';
+} from './api.js?v=20261229f';
 import {
   escapeHtml,
   formatDate,
@@ -20,7 +20,8 @@ import {
   estimateReadMinutes,
   sanitizeArticleHtml,
   stripHtml,
-} from './themes.js?v=20261228b';
+  normalizeMediaUrl,
+} from './themes.js?v=20261229f';
 import { initFontZoom, getFontScale, setFontScale } from './font-zoom.js?v=20261229b';
 
 const FONT_SIZES = [
@@ -259,7 +260,7 @@ function renderArticle() {
 
     ${
       art.coverUrl
-        ? `<div class="article-hero-cover"><img src="${art.coverUrl}" alt="${escapeHtml(art.title)}" /></div>`
+        ? `<div class="article-hero-cover"><img src="${escapeHtml(normalizeMediaUrl(art.coverUrl))}" alt="${escapeHtml(art.title)}" /></div>`
         : ''
     }
 

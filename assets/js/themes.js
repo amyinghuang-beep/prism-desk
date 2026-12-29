@@ -114,6 +114,15 @@ export function formatRelativeDate(iso) {
   return formatDate(iso);
 }
 
+export function normalizeMediaUrl(url = '') {
+  const s = String(url || '').trim();
+  if (!s) return s;
+  if (s.startsWith('/api/media?') && !/[?&]v=2\b/.test(s)) {
+    return `${s}&v=2`;
+  }
+  return s;
+}
+
 /**
  * 安全净化文章 HTML（去除 script/iframe/危险事件属性，保留排版标签与样式）
  */
@@ -143,6 +152,10 @@ export function sanitizeArticleHtml(dirty = '') {
         if (tag === 'a') {
           child.setAttribute('target', '_blank');
           child.setAttribute('rel', 'noopener noreferrer');
+        }
+        if (tag === 'img') {
+          const src = child.getAttribute('src');
+          if (src) child.setAttribute('src', normalizeMediaUrl(src));
         }
         walk(child);
       }
