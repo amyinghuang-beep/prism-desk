@@ -14,7 +14,7 @@ import {
   logoutAdmin,
   getServerInfo,
   showToast,
-} from './api.js?v=20261228b';
+} from './api.js?v=20261229';
 import { escapeHtml, formatDate, formatRelativeDate } from './themes.js?v=20261228b';
 import { initFontZoom } from './font-zoom.js?v=20261228b';
 
@@ -336,7 +336,7 @@ async function boot() {
   subscribeLiveSync(() => {
     if (!$('notesLoginModal').hidden) return;
     return loadData({ manual: false, skipCache: true });
-  }, { intervalMs: 25000 });
+  }, { intervalMs: 0, cooldownMs: 8000 });
   await fetchSettings();
   const info = getServerInfo();
   if (info.authRequired && !info.authenticated && !info.offline) {

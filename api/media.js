@@ -21,10 +21,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const signedUrl = getPresignedMediaUrl(key, 3600);
+    // 30 分钟固定时间桶签名（有效 2 小时），确保同一张图签名直链稳定，浏览器充分复用本地缓存、绝不重复消耗 COS 下行流量
+    const signedUrl = getPresignedMediaUrl(key, 7200, { stableBucket: true });
     res.statusCode = 302;
     res.setHeader('Location', signedUrl);
-    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.setHeader('Cache-Control', 'public, max-age=1800, stale-while-revalidate=3600');
     res.end();
   } catch (err) {
     return sendJson(res, 500, { error: err.message || '媒体签名失败' });

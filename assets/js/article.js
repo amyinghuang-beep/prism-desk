@@ -11,7 +11,7 @@ import {
   setLikedLocal,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261228b';
+} from './api.js?v=20261229';
 import {
   escapeHtml,
   formatDate,

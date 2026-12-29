@@ -898,10 +898,10 @@ export async function deleteNote(id) {
 }
 
 /**
- * 像四面体一样自动跨端保活同步：
- * 切回网页标签、手机亮屏返回、恢复网络、以及前台静默轮询都会自动拉取最新云端内容。
+ * 极省流量跨端自动同步：
+ * 仅在切回网页标签、手机亮屏返回、恢复网络时按需刷新（彻底取消空转定时轮询，内置 8 秒防抖，几乎零流量消耗）。
  */
-export function subscribeLiveSync(onRefresh, { intervalMs = 25000 } = {}) {
+export function subscribeLiveSync(onRefresh, { intervalMs = 0, cooldownMs = 8000 } = {}) {
   let running = false;
   let lastRun = 0;
 
@@ -909,7 +909,7 @@ export function subscribeLiveSync(onRefresh, { intervalMs = 25000 } = {}) {
     if (running) return;
     if (!force && document.visibilityState === 'hidden') return;
     const now = Date.now();
-    if (!force && now - lastRun < 1500) return;
+    if (!force && now - lastRun < cooldownMs) return;
     running = true;
     lastRun = now;
     try {

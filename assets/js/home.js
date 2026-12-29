@@ -12,7 +12,7 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261228b';
+} from './api.js?v=20261229';
 import {
   escapeHtml,
   formatDate,
@@ -27,6 +27,18 @@ let allArticles = [];
 let allNotes = [];
 let siteSettings = null;
 let searchQuery = '';
+let lastArticlesSig = '';
+let lastNotesSig = '';
+
+function computeArticlesSig(list = []) {
+  return JSON.stringify(
+    list.map((a) => [a.id, a.title, a.summary, a.coverUrl, a.coverPreset, a.pinned, a.updatedAt, a.views, a.likes, (a.tags || []).join(',')])
+  );
+}
+
+function computeNotesSig(list = []) {
+  return JSON.stringify(list.map((n) => [n.id, n.content, n.tag, n.pinned, n._pendingSync]));
+}
 
 function renderAvatar(el, settings) {
   const src = settings.avatarUrl || '/icons/logo.svg';
@@ -240,8 +252,17 @@ async function syncFromCloud({ manual = false } = {}) {
   allNotes = notes;
 
   renderProfile();
-  renderArticles();
-  renderNotes();
+  // 只有文章/碎念内容真正有变化时才重绘 DOM，绝不无谓销毁重拉封面图片（零额外图片流量！）
+  const nextArtSig = computeArticlesSig(allArticles);
+  if (nextArtSig !== lastArticlesSig) {
+    lastArticlesSig = nextArtSig;
+    renderArticles();
+  }
+  const nextNoteSig = computeNotesSig(allNotes);
+  if (nextNoteSig !== lastNotesSig) {
+    lastNotesSig = nextNoteSig;
+    renderNotes();
+  }
 
   if (manual) {
     if (flushRes?.needsAuth && flushRes.pendingCount > 0) {
@@ -266,6 +287,8 @@ async function boot() {
     siteSettings = cSettings;
     allArticles = cArticles || [];
     allNotes = cNotes || [];
+    lastArticlesSig = computeArticlesSig(allArticles);
+    lastNotesSig = computeNotesSig(allNotes);
     renderProfile();
     renderArticles();
     renderNotes();
@@ -278,8 +301,8 @@ async function boot() {
     syncFromCloud({ manual: true });
   });
 
-  // 自动跨端同步：切回标签页、手机亮屏返回、恢复网络、以及每 25 秒静默刷新
-  subscribeLiveSync(() => syncFromCloud({ manual: false }), { intervalMs: 25000 });
+  // 极省流量按需跨端同步：仅在切回标签页、手机亮屏返回、恢复网络时刷新（零后台定时轮询）
+  subscribeLiveSync(() => syncFromCloud({ manual: false }), { intervalMs: 0, cooldownMs: 8000 });
 
   document.getElementById('searchInput').addEventListener('input', (e) => {
     searchQuery = e.target.value;

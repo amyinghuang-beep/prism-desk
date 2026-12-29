@@ -22,7 +22,7 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261228b';
+} from './api.js?v=20261229';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -117,10 +117,10 @@ function markDirty() {
     } catch {}
   }
   if (autosaveTimer) clearTimeout(autosaveTimer);
-  // 极速云端同步：停笔 450ms 即刻写入腾讯云香港 COS
+  // 停笔 1.2 秒写入腾讯云香港 COS（同时 0ms 已写本地缓存 + 离开页面 keepalive 落盘，既秒存又极省请求次数）
   autosaveTimer = setTimeout(() => {
     persistCurrentArticle({ silent: true });
-  }, 450);
+  }, 1200);
 }
 
 function updateEmptyPlaceholder() {
@@ -3383,7 +3383,7 @@ async function boot() {
   const lbl = $('toggleSidebarLabel');
   if (lbl) lbl.textContent = startCollapsed ? '展开列表' : '隐藏左侧';
   bindEvents();
-  subscribeLiveSync(() => refreshStudioFromCloud(), { intervalMs: 30000 });
+  subscribeLiveSync(() => refreshStudioFromCloud(), { intervalMs: 0, cooldownMs: 10000 });
   siteSettings = await fetchSettings();
   const info = getServerInfo();
   if (info.authRequired && !info.authenticated && !info.offline) {

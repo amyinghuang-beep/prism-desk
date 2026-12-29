@@ -95,9 +95,12 @@ function buildAliyunAuthHeader(cfg, method, key, contentType, gmtDate) {
   return `OSS ${cfg.accessKeyId}:${signature}`;
 }
 
-function buildAliyunPresignedGetUrl(cfg, key, ttlSeconds = 3600) {
+function buildAliyunPresignedGetUrl(cfg, key, ttlSeconds = 7200, { stableBucket = false } = {}) {
   const k = cleanKey(key);
-  const expires = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const nowSec = stableBucket
+    ? Math.floor(Date.now() / 1000 / 1800) * 1800
+    : Math.floor(Date.now() / 1000);
+  const expires = nowSec + ttlSeconds;
   const stringToSign = `GET\n\n\n${expires}\n/${cfg.bucket}/${k}`;
   const sig = crypto
     .createHmac('sha1', cfg.accessKeySecret)
@@ -108,9 +111,11 @@ function buildAliyunPresignedGetUrl(cfg, key, ttlSeconds = 3600) {
 }
 
 // ===== 腾讯云 COS 签名 (官方 REST SHA1) =====
-function buildTencentCosAuth(cfg, method, key, ttlSeconds = 3600) {
+function buildTencentCosAuth(cfg, method, key, ttlSeconds = 3600, { stableBucket = false } = {}) {
   const k = cleanKey(key);
-  const now = Math.floor(Date.now() / 1000);
+  const now = stableBucket
+    ? Math.floor(Date.now() / 1000 / 1800) * 1800
+    : Math.floor(Date.now() / 1000);
   const keyTime = `${now - 60};${now + ttlSeconds}`;
   const signKey = crypto.createHmac('sha1', cfg.secretKey).update(keyTime).digest('hex');
   const httpString = `${method.toLowerCase()}\n/${k}\n\nhost=${cfg.host.toLowerCase()}\n`;
@@ -120,9 +125,9 @@ function buildTencentCosAuth(cfg, method, key, ttlSeconds = 3600) {
   return `q-sign-algorithm=sha1&q-ak=${encodeURIComponent(cfg.secretId)}&q-sign-time=${keyTime}&q-key-time=${keyTime}&q-header-list=host&q-url-param-list=&q-signature=${signature}`;
 }
 
-function buildTencentPresignedGetUrl(cfg, key, ttlSeconds = 3600) {
+function buildTencentPresignedGetUrl(cfg, key, ttlSeconds = 7200, { stableBucket = false } = {}) {
   const k = cleanKey(key);
-  const auth = buildTencentCosAuth(cfg, 'GET', k, ttlSeconds);
+  const auth = buildTencentCosAuth(cfg, 'GET', k, ttlSeconds, { stableBucket });
   const base = cfg.publicDomain || `https://${cfg.host}`;
   return `${base}/${k}?${auth}`;
 }
@@ -221,11 +226,11 @@ export function buildMediaPublicUrl(key) {
   return `/api/media?key=${encodeURIComponent(k)}`;
 }
 
-export function getPresignedMediaUrl(key, ttlSeconds = 3600) {
+export function getPresignedMediaUrl(key, ttlSeconds = 7200, opts = {}) {
   const cfg = getObjectStorageConfig();
   if (!cfg.enabled) throw new Error('OBJECT_STORAGE_NOT_CONFIGURED');
   if (cfg.provider === 'aliyun-oss') {
-    return buildAliyunPresignedGetUrl(cfg, key, ttlSeconds);
+    return buildAliyunPresignedGetUrl(cfg, key, ttlSeconds, opts);
   }
-  return buildTencentPresignedGetUrl(cfg, key, ttlSeconds);
+  return buildTencentPresignedGetUrl(cfg, key, ttlSeconds, opts);
 }
