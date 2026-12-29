@@ -2,6 +2,7 @@ import {
   getActiveStorageInfo,
   listArticles,
   getArticleById,
+  getArticleHistory,
   upsertArticle,
   removeArticle,
   isAdminAuthenticated,
@@ -18,10 +19,16 @@ export default async function handler(req, res) {
 
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const id = url.searchParams.get('id');
+    const historyId = url.searchParams.get('history');
     const scope = url.searchParams.get('scope') || 'published';
     const isAdmin = isAdminAuthenticated(req);
 
     if (req.method === 'GET') {
+      if (historyId) {
+        if (!isAdmin) return sendJson(res, 401, { error: '请先登录创作后台' });
+        const versions = await getArticleHistory(historyId);
+        return sendJson(res, 200, { versions });
+      }
       if (id) {
         const article = await getArticleById(id);
         if (!article) return sendJson(res, 404, { error: '文章不存在' });

@@ -301,6 +301,35 @@ export async function upsertArticle(input) {
     publishedAt: status === 'published' ? (existing.publishedAt || now) : (existing.publishedAt || ''),
   };
 
+  // 云端历史版本自动保护：若已有文章的标题发生变化、或正文大幅变动/间隔超 2 分钟，先将旧版自动备份至 data/history/<id>.json（保留最近 15 版），任何意外覆写都可在云端找回！
+  if (existingDirect && (existingDirect.title || existingDirect.contentHtml)) {
+    const oldTitle = String(existingDirect.title || '').trim();
+    const newTitle = next.title.trim();
+    const oldHtml = String(existingDirect.contentHtml || '');
+    const newHtml = next.contentHtml;
+    const titleChanged = Boolean(oldTitle && oldTitle !== newTitle);
+    const contentChanged = oldHtml !== newHtml;
+    const prevUpdatedMs = new Date(existingDirect.updatedAt || 0).getTime();
+    const elapsedMs = Date.now() - (Number.isFinite(prevUpdatedMs) ? prevUpdatedMs : 0);
+    const shrankSignificantly = oldHtml.length > 60 && newHtml.length < oldHtml.length * 0.85;
+    if (contentChanged && (titleChanged || shrankSignificantly || elapsedMs > 120000)) {
+      try {
+        const hist = (await kvGetJson(`history/${id}`, [])) || [];
+        const listHist = Array.isArray(hist) ? hist : [];
+        listHist.unshift({
+          savedAt: existingDirect.updatedAt || now,
+          title: oldTitle,
+          summary: existingDirect.summary || '',
+          contentHtml: oldHtml,
+          status: existingDirect.status || 'draft',
+        });
+        await kvSetJson(`history/${id}`, listHist.slice(0, 15));
+      } catch {
+        // 历史归档不阻塞主保存流程
+      }
+    }
+  }
+
   // 第 1 步：先确保单篇独立文件安全落盘（哪怕后续索引发生极端并发，单篇原文也 100% 永不丢失）
   await kvSetJson(`articles/${id}`, next);
 
@@ -317,6 +346,13 @@ export async function upsertArticle(input) {
     kvSetJson('article_ids', ids),
   ]);
   return next;
+}
+
+export async function getArticleHistory(id) {
+  const safeId = sanitizeId(id);
+  if (!safeId) return [];
+  const hist = await kvGetJson(`history/${safeId}`, []);
+  return Array.isArray(hist) ? hist : [];
 }
 
 export async function removeArticle(id) {
