@@ -22,6 +22,11 @@ const LS_BOARDS_KEY = 'inkpress_boards_v1';
 const KNOWN_API_KEY = 'prism_known_api_v1';
 const PENDING_NOTES_KEY = 'prism_pending_notes_v1';
 const PENDING_ARTICLES_KEY = 'prism_pending_articles_v1';
+// 独立不可覆盖的「本地永久保险箱」与「历史快照栈」：任何云端拉取绝不抹平未同步草稿
+const DRAFT_VAULT_KEY = 'prism_draft_vault_v1';
+const ARTICLE_SNAPSHOTS_KEY = 'prism_article_snapshots_v1';
+const DELETED_IDS_KEY = 'prism_deleted_ids_v1';
+const ACTIVE_DRAFT_KEY = 'prism_active_draft_id_v1';
 const DEMO_ARTICLE_IDS = new Set(DEMO_ARTICLES.map((a) => a.id));
 const DEFAULT_WELCOME_NOTE_CONTENT =
   '四面体是决策的地方，三棱镜是把复杂世界拆开、看见所有光谱颜色的地方。日常零散的念头，先落在这里。';
@@ -38,13 +43,202 @@ function readJsonLs(key, fallback = null) {
 function writeJsonLs(key, val) {
   try {
     localStorage.setItem(key, JSON.stringify(val));
-  } catch {}
+    return true;
+  } catch {
+    // 若 localStorage 空间紧张，先裁剪较老的历史快照腾出空间，优先保全当前草稿保险箱
+    try {
+      const snaps = readJsonLs(ARTICLE_SNAPSHOTS_KEY, {});
+      if (snaps && typeof snaps === 'object') {
+        const trimmed = {};
+        for (const [aid, arr] of Object.entries(snaps)) {
+          if (Array.isArray(arr) && arr.length) trimmed[aid] = arr.slice(0, 2);
+        }
+        localStorage.setItem(ARTICLE_SNAPSHOTS_KEY, JSON.stringify(trimmed));
+      }
+      localStorage.setItem(key, JSON.stringify(val));
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 function removeLs(key) {
   try {
     localStorage.removeItem(key);
   } catch {}
+}
+
+function hasMeaningfulArticleContent(art) {
+  if (!art || typeof art !== 'object') return false;
+  const title = String(art.title || '').trim();
+  const plain = String(art.contentHtml || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\u200B/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .trim();
+  const hasImg = /<img\b/i.test(String(art.contentHtml || ''));
+  return Boolean(title || plain || hasImg);
+}
+
+function readDeletedIdsMap() {
+  const map = readJsonLs(DELETED_IDS_KEY, {});
+  if (!map || typeof map !== 'object') return {};
+  const now = Date.now();
+  const cleaned = {};
+  for (const [id, ts] of Object.entries(map)) {
+    if (now - Number(ts || 0) < 1000 * 60 * 60 * 24 * 30) {
+      cleaned[id] = ts;
+    }
+  }
+  return cleaned;
+}
+
+function markArticleDeletedLocally(id) {
+  if (!id) return;
+  const map = readDeletedIdsMap();
+  map[id] = Date.now();
+  writeJsonLs(DELETED_IDS_KEY, map);
+}
+
+function unmarkArticleDeletedLocally(id) {
+  if (!id) return;
+  const map = readDeletedIdsMap();
+  if (map[id]) {
+    delete map[id];
+    writeJsonLs(DELETED_IDS_KEY, map);
+  }
+}
+
+function readVaultMap() {
+  const map = readJsonLs(DRAFT_VAULT_KEY, {});
+  return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+}
+
+function writeVaultMap(map) {
+  // 最多保留最近 40 篇本地保险箱副本（优先保留所有 dirty 未同步草稿）
+  const entries = Object.entries(map || {});
+  if (entries.length > 40) {
+    entries.sort((a, b) => {
+      const da = a[1]?.dirty ? 1 : 0;
+      const db = b[1]?.dirty ? 1 : 0;
+      if (db !== da) return db - da;
+      return (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0);
+    });
+    map = Object.fromEntries(entries.slice(0, 40));
+  }
+  return writeJsonLs(DRAFT_VAULT_KEY, map);
+}
+
+function recordArticleSnapshot(article, { force = false } = {}) {
+  if (!article || !article.id || !hasMeaningfulArticleContent(article)) return;
+  const snaps = readJsonLs(ARTICLE_SNAPSHOTS_KEY, {});
+  const map = snaps && typeof snaps === 'object' && !Array.isArray(snaps) ? snaps : {};
+  const list = Array.isArray(map[article.id]) ? map[article.id] : [];
+  const latest = list[0];
+  const now = Date.now();
+  const curTitle = String(article.title || '');
+  const curHtml = String(article.contentHtml || '');
+  if (!force && latest) {
+    const same = latest.title === curTitle && latest.contentHtml === curHtml;
+    if (same) return;
+    const elapsed = now - (latest.at || 0);
+    const lenDelta = Math.abs(curHtml.length - String(latest.contentHtml || '').length);
+    if (elapsed < 25000 && lenDelta < 40) return;
+  }
+  const plainLen = curHtml.replace(/<[^>]+>/g, '').replace(/\s+/g, '').length;
+  list.unshift({
+    at: now,
+    title: curTitle,
+    summary: String(article.summary || ''),
+    contentHtml: curHtml,
+    status: article.status || 'draft',
+    wordCount: plainLen,
+  });
+  map[article.id] = list.slice(0, 10);
+  writeJsonLs(ARTICLE_SNAPSHOTS_KEY, map);
+}
+
+export function vaultSaveArticle(article, { dirty = true, synced = false, snapshot = false } = {}) {
+  if (!article || !article.id) return false;
+  if (!hasMeaningfulArticleContent(article)) return false;
+  unmarkArticleDeletedLocally(article.id);
+  const now = Date.now();
+  const normalized = {
+    ...article,
+    updatedAt: article.updatedAt || new Date(now).toISOString(),
+  };
+  const map = readVaultMap();
+  const prev = map[article.id] || {};
+  map[article.id] = {
+    article: normalized,
+    savedAt: now,
+    syncedAt: synced ? now : (prev.syncedAt || 0),
+    dirty: synced ? false : Boolean(dirty),
+  };
+  const ok = writeVaultMap(map);
+  if (dirty && !synced) {
+    enqueuePendingArticle(normalized);
+  }
+  recordArticleSnapshot(normalized, { force: Boolean(snapshot) });
+  return ok;
+}
+
+export function getVaultEntries() {
+  const map = readVaultMap();
+  const deleted = readDeletedIdsMap();
+  return Object.values(map)
+    .filter((entry) => entry && entry.article && entry.article.id && !deleted[entry.article.id] && hasMeaningfulArticleContent(entry.article))
+    .sort((a, b) => {
+      if (Boolean(b.dirty) !== Boolean(a.dirty)) return b.dirty ? 1 : -1;
+      return (b.savedAt || 0) - (a.savedAt || 0);
+    });
+}
+
+export function getArticleSnapshots(articleId) {
+  if (!articleId) return [];
+  const snaps = readJsonLs(ARTICLE_SNAPSHOTS_KEY, {});
+  return Array.isArray(snaps?.[articleId]) ? snaps[articleId] : [];
+}
+
+export function getAllLocalSnapshots() {
+  const snaps = readJsonLs(ARTICLE_SNAPSHOTS_KEY, {});
+  if (!snaps || typeof snaps !== 'object') return [];
+  const out = [];
+  for (const [id, list] of Object.entries(snaps)) {
+    if (!Array.isArray(list)) continue;
+    list.forEach((s, idx) => {
+      out.push({ id, index: idx, ...s });
+    });
+  }
+  return out.sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+
+export function setActiveDraftId(id) {
+  if (!id) removeLs(ACTIVE_DRAFT_KEY);
+  else {
+    try {
+      localStorage.setItem(ACTIVE_DRAFT_KEY, String(id));
+    } catch {}
+  }
+}
+
+export function getActiveDraftId() {
+  try {
+    return localStorage.getItem(ACTIVE_DRAFT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function removeFromVault(id) {
+  if (!id) return;
+  const map = readVaultMap();
+  if (map[id]) {
+    delete map[id];
+    writeVaultMap(map);
+  }
+  if (getActiveDraftId() === id) setActiveDraftId('');
 }
 
 function isCloudOrigin() {
@@ -119,18 +313,94 @@ function collectStrandedLocalNotes() {
 }
 
 function collectStrandedLocalArticles() {
+  const deleted = readDeletedIdsMap();
   const pending = readPendingArticles();
+  const vaultDirty = Object.values(readVaultMap())
+    .filter((e) => e && e.dirty && e.article && e.article.id && !deleted[e.article.id] && hasMeaningfulArticleContent(e.article))
+    .map((e) => e.article);
   const legacyRaw = readJsonLs(LS_ARTICLES_KEY, []);
   const legacy = Array.isArray(legacyRaw)
-    ? legacyRaw.filter((a) => a && a.id && !DEMO_ARTICLE_IDS.has(a.id))
+    ? legacyRaw.filter((a) => a && a.id && !DEMO_ARTICLE_IDS.has(a.id) && !deleted[a.id] && hasMeaningfulArticleContent(a))
     : [];
 
   const byId = new Map();
-  for (const a of [...legacy, ...pending]) {
-    if (!a || !a.id) continue;
-    byId.set(a.id, a);
+  for (const a of [...legacy, ...pending, ...vaultDirty]) {
+    if (!a || !a.id || deleted[a.id]) continue;
+    const prev = byId.get(a.id);
+    if (!prev || new Date(a.updatedAt || 0).getTime() >= new Date(prev.updatedAt || 0).getTime()) {
+      byId.set(a.id, a);
+    }
   }
   return [...byId.values()];
+}
+
+function mergeLocalArticlesWithCloud(cloudList = [], scope = 'published') {
+  const deleted = readDeletedIdsMap();
+  const byId = new Map();
+  for (const a of cloudList) {
+    if (a && a.id) byId.set(a.id, a);
+  }
+
+  // 把云端已同步的最新状态备份到保险箱（但绝不覆盖保险箱里更新的未同步 dirty 草稿）
+  const vault = readVaultMap();
+  let vaultChanged = false;
+  for (const a of cloudList) {
+    if (!a || !a.id || !hasMeaningfulArticleContent(a)) continue;
+    const existing = vault[a.id];
+    const cloudTs = new Date(a.updatedAt || 0).getTime();
+    if (!existing) {
+      vault[a.id] = { article: a, savedAt: cloudTs || Date.now(), syncedAt: Date.now(), dirty: false };
+      vaultChanged = true;
+    } else if (!existing.dirty && cloudTs >= new Date(existing.article?.updatedAt || 0).getTime()) {
+      vault[a.id] = { article: a, savedAt: cloudTs || Date.now(), syncedAt: Date.now(), dirty: false };
+      vaultChanged = true;
+    }
+  }
+
+  if (scope === 'all') {
+    // 关键抢救机制：拉回云端列表前，先扫描旧缓存 + 待同步队列 + 保险箱，任何未同步的本地草稿绝不允许被抹平！
+    const prevCache = readJsonLs(CACHE_ARTICLES_ALL_KEY, []);
+    const candidates = [
+      ...(Array.isArray(prevCache) ? prevCache : []),
+      ...collectStrandedLocalArticles(),
+    ];
+    for (const localArt of candidates) {
+      if (!localArt || !localArt.id || deleted[localArt.id] || DEMO_ARTICLE_IDS.has(localArt.id)) continue;
+      if (!hasMeaningfulArticleContent(localArt)) continue;
+      const cloudArt = byId.get(localArt.id);
+      const localTs = new Date(localArt.updatedAt || 0).getTime();
+      const cloudTs = cloudArt ? new Date(cloudArt.updatedAt || 0).getTime() : 0;
+      const vaultEntry = vault[localArt.id];
+      const isPending = Boolean(vaultEntry?.dirty || localArt._pendingSync || !cloudArt);
+
+      if (!cloudArt) {
+        // 云端没有这篇本地草稿：立即抢救进保险箱和待同步队列，绝不丢失！
+        const rescued = { ...localArt, _pendingSync: true };
+        byId.set(localArt.id, rescued);
+        vault[localArt.id] = { article: rescued, savedAt: localTs || Date.now(), syncedAt: 0, dirty: true };
+        vaultChanged = true;
+        enqueuePendingArticle(rescued);
+      } else if (isPending && localTs > cloudTs + 500) {
+        // 本地未同步改动比云端版本更新：保留本地最新版本并继续等待同步！
+        const newer = { ...cloudArt, ...localArt, _pendingSync: true };
+        byId.set(localArt.id, newer);
+        vault[localArt.id] = { article: newer, savedAt: localTs, syncedAt: vaultEntry?.syncedAt || 0, dirty: true };
+        vaultChanged = true;
+        enqueuePendingArticle(newer);
+      }
+    }
+  }
+
+  if (vaultChanged) writeVaultMap(vault);
+
+  const merged = [...byId.values()].filter((a) => scope === 'all' || a.status === 'published');
+  merged.sort((a, b) => {
+    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+    const ta = new Date(a.publishedAt || a.updatedAt || 0).getTime();
+    const tb = new Date(b.publishedAt || b.updatedAt || 0).getTime();
+    return tb - ta;
+  });
+  return merged;
 }
 
 export function getPendingSyncSummary() {
@@ -178,11 +448,19 @@ export function getCachedNotes() {
   return pending.length ? sortNotesList(pending.map((n) => ({ ...n, _pendingSync: true }))) : null;
 }
 
-export function cacheArticleInstant(article) {
+export function cacheArticleInstant(article, { dirty = true, snapshot = false } = {}) {
   if (!article || !article.id) return;
+  if (hasMeaningfulArticleContent(article)) {
+    vaultSaveArticle(article, { dirty, synced: !dirty, snapshot });
+  }
   const upsertInto = (key, onlyPub) => {
     const list = readJsonLs(key, null);
-    if (!Array.isArray(list)) return;
+    if (!Array.isArray(list)) {
+      if (!onlyPub && hasMeaningfulArticleContent(article)) {
+        writeJsonLs(key, [article]);
+      }
+      return;
+    }
     const idx = list.findIndex((a) => a.id === article.id);
     if (onlyPub && article.status !== 'published') {
       if (idx >= 0) {
@@ -200,29 +478,37 @@ export function cacheArticleInstant(article) {
 }
 
 export function saveArticleKeepalive(article) {
-  if (!article) return;
-  cacheArticleInstant(article);
+  if (!article || !hasMeaningfulArticleContent(article)) return;
+  const stamped = { ...article, updatedAt: new Date().toISOString() };
+  cacheArticleInstant(stamped, { dirty: true, snapshot: true });
   if (backendMode === 'api' || isCloudOrigin()) {
-    enqueuePendingArticle(article);
+    enqueuePendingArticle(stamped);
     try {
+      const bodyStr = JSON.stringify({ article: stamped });
+      // Safari 对 keepalive 请求体有 64KB 硬上限，超限时改用普通 fetch（同时本地保险箱已 100% 落盘，下次打开自动补传）
+      const canKeepalive = new Blob([bodyStr]).size < 58000;
       fetch('/api/articles', {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
-        keepalive: true,
+        keepalive: canKeepalive,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ article }),
+        body: bodyStr,
       })
-        .then((res) => {
-          if (res && res.ok) dequeuePendingArticle(article.id);
+        .then(async (res) => {
+          if (res && res.ok) {
+            const data = await res.json().catch(() => null);
+            dequeuePendingArticle(stamped.id);
+            vaultSaveArticle(data?.article || stamped, { dirty: false, synced: true });
+          }
         })
         .catch(() => {});
     } catch {}
   } else {
     const list = readLocalArticles();
-    const idx = list.findIndex((a) => a.id === article.id);
-    if (idx >= 0) list[idx] = { ...list[idx], ...article, updatedAt: new Date().toISOString() };
-    else list.unshift({ ...article, updatedAt: new Date().toISOString() });
+    const idx = list.findIndex((a) => a.id === stamped.id);
+    if (idx >= 0) list[idx] = { ...list[idx], ...stamped };
+    else list.unshift(stamped);
     writeLocalArticles(list);
   }
 }
@@ -472,7 +758,11 @@ export async function flushPendingSync({ silent = false } = {}) {
             method: 'POST',
             body: JSON.stringify({ article: clean }),
           });
-          if (res.article) cacheArticleInstant(res.article);
+          if (res.article) {
+            cacheArticleInstant(res.article, { dirty: false });
+          } else {
+            vaultSaveArticle(clean, { dirty: false, synced: true });
+          }
           syncedArticles += 1;
         } catch (err) {
           remaining.push(art);
@@ -579,7 +869,8 @@ export async function fetchArticles({ scope = 'published' } = {}) {
   await initClient({ force: serverInfo.offline });
   if (backendMode === 'api') {
     const data = await apiFetch(`/api/articles?scope=${encodeURIComponent(scope)}`);
-    const list = data.articles || [];
+    const cloudList = data.articles || [];
+    const list = mergeLocalArticlesWithCloud(cloudList, scope);
     serverInfo.offline = false;
     serverInfo.lastSyncedAt = Date.now();
     writeJsonLs(scope === 'all' ? CACHE_ARTICLES_ALL_KEY : CACHE_ARTICLES_PUB_KEY, list);
@@ -589,7 +880,7 @@ export async function fetchArticles({ scope = 'published' } = {}) {
     return list;
   }
   if (isCloudOrigin() && serverInfo.offline) {
-    return getCachedArticles(scope) || [];
+    return mergeLocalArticlesWithCloud(getCachedArticles(scope) || [], scope);
   }
   let list = readLocalArticles();
   if (scope !== 'all') {
@@ -609,7 +900,7 @@ export async function fetchArticleById(id) {
     const data = await apiFetch(`/api/articles?id=${encodeURIComponent(id)}`);
     serverInfo.offline = false;
     serverInfo.lastSyncedAt = Date.now();
-    if (data.article) cacheArticleInstant(data.article);
+    if (data.article) cacheArticleInstant(data.article, { dirty: false });
     return data.article || null;
   }
   if (isCloudOrigin() && serverInfo.offline) {
@@ -620,39 +911,44 @@ export async function fetchArticleById(id) {
 }
 
 export async function saveArticle(article) {
-  cacheArticleInstant(article);
+  const stamped = { ...article, updatedAt: new Date().toISOString() };
+  // 任何保存动作发起前，先 0ms 写入本地永久保险箱 + 待同步队列（哪怕后续 401/断网/崩溃也绝不丢一字）
+  cacheArticleInstant(stamped, { dirty: true, snapshot: true });
   await initClient({ force: backendMode !== 'api' });
   if (backendMode === 'api') {
     try {
+      const clean = { ...stamped };
+      delete clean._pendingSync;
       const data = await apiFetch('/api/articles', {
         method: 'POST',
-        body: JSON.stringify({ article }),
+        body: JSON.stringify({ article: clean }),
       });
       serverInfo.offline = false;
       serverInfo.lastSyncedAt = Date.now();
       if (data.article) {
         dequeuePendingArticle(data.article.id);
-        cacheArticleInstant(data.article);
+        cacheArticleInstant(data.article, { dirty: false });
       }
       return data.article;
     } catch (err) {
+      // 无论 401 过期、5xx 报错还是断网，都保留在保险箱与待同步队列，绝不丢失！
+      enqueuePendingArticle(stamped);
       if (!err.status || err.status >= 500) {
         serverInfo.offline = true;
-        enqueuePendingArticle(article);
-        err.queuedLocally = true;
       }
+      err.queuedLocally = true;
       throw err;
     }
   }
   if (isCloudOrigin()) {
-    enqueuePendingArticle(article);
-    const err = new Error('网络暂不可用，文章已暂存本机，连网后将自动同步到云端');
+    enqueuePendingArticle(stamped);
+    const err = new Error('网络暂不可用，文章已锁进本机草稿保险箱，连网后将自动同步到云端');
     err.queuedLocally = true;
     throw err;
   }
   const list = readLocalArticles();
   const now = new Date().toISOString();
-  const id = article.id || `post-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = stamped.id || `post-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const idx = list.findIndex((a) => a.id === id);
   const existing = idx >= 0 ? list[idx] : {};
   const next = {
@@ -661,7 +957,7 @@ export async function saveArticle(article) {
     comments: [],
     createdAt: existing.createdAt || now,
     ...existing,
-    ...article,
+    ...stamped,
     id,
     updatedAt: now,
   };
@@ -671,11 +967,14 @@ export async function saveArticle(article) {
   if (idx >= 0) list[idx] = next;
   else list.unshift(next);
   writeLocalArticles(list);
-  cacheArticleInstant(next);
+  dequeuePendingArticle(id);
+  cacheArticleInstant(next, { dirty: false });
   return next;
 }
 
 export async function deleteArticle(id) {
+  markArticleDeletedLocally(id);
+  removeFromVault(id);
   const prune = (key) => {
     const cached = readJsonLs(key, null);
     if (Array.isArray(cached)) writeJsonLs(key, cached.filter((a) => a.id !== id));

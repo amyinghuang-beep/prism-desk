@@ -14,7 +14,7 @@
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
   <link rel="stylesheet" href="/assets/css/tokens.css?v=20261229b" />
   <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228i" />
-  <link rel="stylesheet" href="/assets/css/studio.css?v=20261229c" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20261229g" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -27,6 +27,7 @@
           <line x1="3" y1="18" x2="21" y2="18"></line>
         </svg>
         <span id="toggleSidebarLabel">文章列表</span>
+        <span class="sidebar-draft-badge" id="sidebarDraftBadge" hidden></span>
       </button>
       <a href="/" class="btn btn-ghost btn-sm" title="返回专栏首页" style="gap:7px;">
         <img src="/icons/logo.svg" alt="三棱镜" style="width:20px;height:20px;border-radius:5px;" />
@@ -50,6 +51,7 @@
       <div class="dropdown-wrap">
         <button type="button" class="btn btn-sm" id="moreActionsBtn"><span class="desktop-more-label">导出 ▾</span><span class="mobile-more-label">···</span></button>
         <div class="dropdown-menu" id="moreActionsMenu" hidden>
+          <button type="button" class="dropdown-item" id="menuVaultBtn">🛟 本地保险箱与历史快照</button>
           <button type="button" class="dropdown-item" id="copyWechatHtmlBtn">复制带排版样式图文</button>
           <button type="button" class="dropdown-item" id="exportMarkdownBtn">下载 Markdown 备份</button>
           <button type="button" class="dropdown-item" id="viewLiveArticleBtn">打开文章阅读页</button>
@@ -185,6 +187,7 @@
       <div class="sidebar-list" id="articleList"></div>
 
       <div class="sidebar-footer">
+        <button type="button" class="btn btn-sm btn-ghost" id="openVaultBtn" title="查看本机草稿保险箱与历史快照">🛟 保险箱</button>
         <button type="button" class="btn btn-sm btn-ghost" id="openSettingsBtn">⚙ 专栏设置</button>
         <button type="button" class="btn btn-sm btn-ghost" id="logoutBtn" hidden>退出登录</button>
       </div>
@@ -359,6 +362,31 @@
     </div>
   </div>
 
+  <!-- 本地草稿保险箱与历史快照弹窗（零丢失防线） -->
+  <div class="modal-backdrop" id="vaultModal" hidden>
+    <div class="modal-card vault-modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">🛟 本地草稿保险箱 & 历史快照</h3>
+          <p class="vault-subtitle">每敲下一个字都 0ms 写入本机保险箱，断网或关窗口绝不丢字；每篇文章自动保留最近 10 个历史版本。</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" id="closeVaultModal">✕</button>
+      </div>
+      <div class="vault-tabs" id="vaultTabs">
+        <button type="button" class="vault-tab active" data-vault-tab="articles">本机草稿保险箱</button>
+        <button type="button" class="vault-tab" data-vault-tab="snapshots">历史版本快照</button>
+      </div>
+      <div class="modal-body vault-modal-body">
+        <div id="vaultArticlesPane"></div>
+        <div id="vaultSnapshotsPane" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm" id="vaultSyncNowBtn">立即全部补传云端</button>
+        <button type="button" class="btn btn-primary btn-sm" id="doneVaultModalBtn">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 专栏设置弹窗 -->
   <div class="modal-backdrop" id="settingsModal" hidden>
     <div class="modal-card">
@@ -465,6 +493,6 @@
     </div>
   </aside>
 
-  <script type="module" src="/assets/js/studio.js?v=20261229f"></script>
+  <script type="module" src="/assets/js/studio.js?v=20261229g"></script>
 </body>
 </html>

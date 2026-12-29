@@ -111,18 +111,25 @@ function buildAliyunPresignedGetUrl(cfg, key, ttlSeconds = 7200, { stableBucket 
 }
 
 // ===== 腾讯云 COS 签名 (官方 REST SHA1) =====
-function buildTencentCosAuth(cfg, method, key, ttlSeconds = 3600, { stableBucket = false } = {}) {
+function buildTencentCosAuth(cfg, method, key, ttlSeconds = 3600, { stableBucket = false, queryParams = null } = {}) {
   const k = cleanKey(key);
   const now = stableBucket
     ? Math.floor(Date.now() / 1000 / 1800) * 1800
     : Math.floor(Date.now() / 1000);
   const keyTime = `${now - 60};${now + ttlSeconds}`;
   const signKey = crypto.createHmac('sha1', cfg.secretKey).update(keyTime).digest('hex');
-  const httpString = `${method.toLowerCase()}\n/${k}\n\nhost=${cfg.host.toLowerCase()}\n`;
+  const qEntries = queryParams
+    ? Object.entries(queryParams)
+        .map(([qk, qv]) => [encodeURIComponent(String(qk).toLowerCase()), encodeURIComponent(String(qv ?? ''))])
+        .sort((a, b) => a[0].localeCompare(b[0]))
+    : [];
+  const urlParamList = qEntries.map(([qk]) => qk).join(';');
+  const httpParams = qEntries.map(([qk, qv]) => `${qk}=${qv}`).join('&');
+  const httpString = `${method.toLowerCase()}\n/${k}\n${httpParams}\nhost=${cfg.host.toLowerCase()}\n`;
   const sha1HttpString = crypto.createHash('sha1').update(httpString).digest('hex');
   const stringToSign = `sha1\n${keyTime}\n${sha1HttpString}\n`;
   const signature = crypto.createHmac('sha1', signKey).update(stringToSign).digest('hex');
-  return `q-sign-algorithm=sha1&q-ak=${encodeURIComponent(cfg.secretId)}&q-sign-time=${keyTime}&q-key-time=${keyTime}&q-header-list=host&q-url-param-list=&q-signature=${signature}`;
+  return `q-sign-algorithm=sha1&q-ak=${encodeURIComponent(cfg.secretId)}&q-sign-time=${keyTime}&q-key-time=${keyTime}&q-header-list=host&q-url-param-list=${urlParamList}&q-signature=${signature}`;
 }
 
 function buildTencentPresignedGetUrl(cfg, key, ttlSeconds = 7200, { stableBucket = false } = {}) {
@@ -224,6 +231,33 @@ export async function deleteObject(key) {
     throw new Error(`对象存储删除失败 (${res.status}): ${txt.slice(0, 200)}`);
   }
   return true;
+}
+
+export async function listObjectKeys(prefix = '') {
+  const cfg = getObjectStorageConfig();
+  if (!cfg.enabled) return [];
+  const queryParams = { prefix: cleanKey(prefix), 'max-keys': '1000' };
+  const qs = new URLSearchParams(queryParams).toString();
+  const url = `https://${cfg.host}/?${qs}`;
+  const headers = {};
+  if (cfg.provider === 'aliyun-oss') {
+    const gmtDate = new Date().toUTCString();
+    headers.Date = gmtDate;
+    headers.Authorization = buildAliyunAuthHeader(cfg, 'GET', '', '', gmtDate);
+  } else {
+    headers.Host = cfg.host;
+    headers.Authorization = buildTencentCosAuth(cfg, 'GET', '', 600, { queryParams });
+  }
+  const res = await fetch(url, { method: 'GET', headers, cache: 'no-store' });
+  if (!res.ok) return [];
+  const xml = await res.text();
+  const keys = [];
+  const re = /<Key>([^<]+)<\/Key>/g;
+  let m;
+  while ((m = re.exec(xml)) !== null) {
+    keys.push(m[1]);
+  }
+  return keys;
 }
 
 /**

@@ -22,7 +22,13 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229f';
+  getVaultEntries,
+  getArticleSnapshots,
+  getAllLocalSnapshots,
+  setActiveDraftId,
+  getActiveDraftId,
+  getPendingSyncSummary,
+} from './api.js?v=20261229g';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -105,22 +111,76 @@ function setSaveStatus(text, unsaved = false) {
   $('saveDot').classList.toggle('unsaved', unsaved);
 }
 
+function syncUrlWithArticleId(id) {
+  try {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('id', id);
+    else url.searchParams.delete('id');
+    window.history.replaceState({}, '', url);
+  } catch {}
+}
+
+function hasAnyEditorContent() {
+  if (titleInput.value.trim()) return true;
+  if (editorCanvas.querySelector('img, hr, table')) return true;
+  return Boolean(editorCanvas.textContent.replace(/\u200B/g, '').trim());
+}
+
+function updateSidebarDraftBadge() {
+  const badge = $('sidebarDraftBadge');
+  if (!badge) return;
+  const draftCount = articles.filter((a) => a.status !== 'published').length;
+  const pendingCount = articles.filter((a) => a._pendingSync).length + getPendingSyncSummary().articles;
+  if (draftCount > 0 || pendingCount > 0) {
+    badge.hidden = false;
+    badge.textContent = pendingCount > 0 ? `${draftCount}草稿·待同步` : `${draftCount}草稿`;
+    badge.classList.toggle('has-pending', pendingCount > 0);
+  } else {
+    badge.hidden = true;
+  }
+}
+
 function markDirty() {
   isDirty = true;
-  setSaveStatus('正在同步…', true);
   updateWordCount();
   updateEmptyPlaceholder();
-  // 0ms 本地即时快照（哪怕立刻关闭网页或切后台也绝不丢字）
+
+  // 铁律：只要敲下第一个字，0ms 立刻形成正式草稿并锁进本机永久保险箱（哪怕立刻断网/关闭窗口也绝不丢一字）
   if (currentArticle) {
-    try {
-      cacheArticleInstant({ ...collectArticlePayload(), updatedAt: new Date().toISOString() });
-    } catch {}
+    const hasContent = hasAnyEditorContent();
+    if (hasContent) {
+      if (currentArticle._isUnsaved) {
+        currentArticle._isUnsaved = false;
+      }
+      const nowIso = new Date().toISOString();
+      const localDraft = {
+        ...collectArticlePayload(),
+        updatedAt: nowIso,
+        _pendingSync: true,
+      };
+      try {
+        cacheArticleInstant(localDraft, { dirty: true });
+      } catch {}
+      // 立刻更新左侧草稿列表 + 网址 ?id=... + 活跃草稿记忆
+      const idx = articles.findIndex((a) => a.id === localDraft.id);
+      if (idx >= 0) articles[idx] = { ...articles[idx], ...localDraft };
+      else articles.unshift(localDraft);
+      syncUrlWithArticleId(localDraft.id);
+      if (localDraft.status !== 'published') {
+        setActiveDraftId(localDraft.id);
+      }
+      renderSidebarList();
+      setSaveStatus('已存本机草稿 · 同步中…', true);
+    } else {
+      setSaveStatus('正在输入…', true);
+    }
   }
+
   if (autosaveTimer) clearTimeout(autosaveTimer);
-  // 停笔 1.2 秒写入腾讯云香港 COS（同时 0ms 已写本地缓存 + 离开页面 keepalive 落盘，既秒存又极省请求次数）
+  // 停笔 0.8 秒自动同步至腾讯云香港 COS（同时 0ms 已落本机永久保险箱 + 离开页面兜底同步）
   autosaveTimer = setTimeout(() => {
     persistCurrentArticle({ silent: true });
-  }, 1200);
+  }, 800);
 }
 
 function updateEmptyPlaceholder() {
@@ -265,6 +325,7 @@ function renderStudioComments() {
 }
 
 function renderSidebarList() {
+  updateSidebarDraftBadge();
   const q = sidebarSearch.trim().toLowerCase();
   const filtered = articles.filter((a) => {
     if (sidebarFilter !== 'all' && a.status !== sidebarFilter) return false;
@@ -282,12 +343,14 @@ function renderSidebarList() {
     .map((a) => {
       const active = currentArticle && currentArticle.id === a.id;
       const isPub = a.status === 'published';
+      const isPending = Boolean(a._pendingSync);
       return `
         <div class="doc-item ${active ? 'active' : ''}" data-doc-id="${escapeHtml(a.id)}">
           <div class="doc-item-title">${escapeHtml(a.title || '无标题草稿')}</div>
           <div class="doc-item-meta">
             <span>
               <span class="pill ${isPub ? 'pill-green' : 'pill-gray'}" style="padding:1px 6px;font-size:11px;">${isPub ? '已发布' : '草稿'}</span>
+              ${isPending ? '<span class="pill pill-pending" style="padding:1px 6px;font-size:10.5px;margin-left:4px;">本机已存</span>' : ''}
               <span style="margin-left:5px;">${formatRelativeDate(a.updatedAt)}</span>
             </span>
             <span class="doc-item-actions">
@@ -366,22 +429,24 @@ function loadArticleIntoEditor(article, { syncUrl = true } = {}) {
 
   isDirty = false;
   setSaveStatus(
-    article._isUnsaved ? '新建文章' : (article.updatedAt ? `上次保存 ${formatRelativeDate(article.updatedAt)}` : '新建文章'),
-    false
+    article._isUnsaved
+      ? '新建文章（输入即自动存草稿）'
+      : article._pendingSync
+        ? '已存本机保险箱 · 等待同步云端'
+        : (article.updatedAt ? `已同步云端 · ${formatRelativeDate(article.updatedAt)}` : '新建文章'),
+    Boolean(article._pendingSync)
   );
 
   if (syncUrl) {
-    const url = new URL(window.location.href);
-    if (article.id && !article._isUnsaved) {
-      url.searchParams.set('id', article.id);
-    } else {
-      url.searchParams.delete('id');
-    }
-    window.history.replaceState({}, '', url);
+    syncUrlWithArticleId(article.id && !article._isUnsaved ? article.id : '');
+  }
+  if (article.id && !article._isUnsaved && article.status !== 'published') {
+    setActiveDraftId(article.id);
   }
 }
 
-function createFreshDraft({ focus = true } = {}) {
+function createFreshDraft({ focus = true, clearActive = false } = {}) {
+  if (clearActive) setActiveDraftId('');
   const now = new Date().toISOString();
   const draft = {
     id: `post-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -467,19 +532,25 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
   }
   const wasPublished = currentArticle.status === 'published';
   const payload = collectArticlePayload(status);
+  // 若是完全空白的未保存新建页且非手动保存，跳过无效空请求
+  if (silent && !status && !hasAnyEditorContent()) {
+    isDirty = false;
+    setSaveStatus('新建文章（输入即自动存草稿）', false);
+    return null;
+  }
   if (status === 'published' && !payload.title) {
     showToast('请先输入文章标题再发布', 'error');
     titleInput.focus();
     return null;
   }
 
-  setSaveStatus('正在保存…', true);
+  setSaveStatus('已存本机 · 同步云端中…', true);
   try {
     const saved = await saveArticle(payload);
-    currentArticle = saved;
+    currentArticle = { ...saved, _pendingSync: false };
     const idx = articles.findIndex((a) => a.id === saved.id);
-    if (idx >= 0) articles[idx] = saved;
-    else articles.unshift(saved);
+    if (idx >= 0) articles[idx] = currentArticle;
+    else articles.unshift(currentArticle);
 
     isDirty = false;
     const isPub = saved.status === 'published';
@@ -487,34 +558,49 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
     $('articleStatePill').textContent = isPub ? '已发布' : '草稿';
     $('articleStatePill').className = `pill ${isPub ? 'pill-green' : 'pill-gray'}`;
 
+    // 关键：同步网址 ?id=，刷新或重开页面绝不跳回空白页！
+    syncUrlWithArticleId(saved.id);
+    if (!isPub) setActiveDraftId(saved.id);
+
     const nowTime = new Date();
     const hhmm = `${String(nowTime.getHours()).padStart(2, '0')}:${String(nowTime.getMinutes()).padStart(2, '0')}`;
-    setSaveStatus(`已自动保存 ${hhmm}`, false);
+    setSaveStatus(`已同步云端 ${hhmm}`, false);
     renderSidebarList();
 
     if (!silent) {
       if (status === 'published') {
         if (!wasPublished) {
+          setActiveDraftId('');
           showToast('发布成功！文章已上线，已为你开启新文章', 'success', 2600);
-          createFreshDraft({ focus: false });
+          createFreshDraft({ focus: false, clearActive: true });
         } else {
           showToast('更新成功！文章已同步上线', 'success');
         }
       } else {
-        showToast('草稿已保存', 'success', 1800);
+        showToast('草稿已保存并同步云端', 'success', 1800);
       }
     }
     return saved;
   } catch (err) {
+    // 无论何种失败，saveArticle 都已把全文锁进本机永久保险箱与待同步队列
+    const localSaved = { ...payload, updatedAt: new Date().toISOString(), _pendingSync: true };
+    currentArticle = localSaved;
+    const idx = articles.findIndex((a) => a.id === localSaved.id);
+    if (idx >= 0) articles[idx] = localSaved;
+    else articles.unshift(localSaved);
+    syncUrlWithArticleId(localSaved.id);
+    if (localSaved.status !== 'published') setActiveDraftId(localSaved.id);
+    renderSidebarList();
+
     if (err.status === 401) {
       openLoginModal();
-      setSaveStatus('需要重新登录以保存', true);
+      setSaveStatus('已安全存本机 · 登录后自动同步云端', true);
     } else if (err.queuedLocally) {
-      setSaveStatus('已暂存本机，连网后自动同步', true);
-      if (!silent) showToast('网络波动，文章已暂存本机，连网后将自动同步到云端', 'info', 3200);
+      setSaveStatus('已存本机保险箱 · 连网后自动同步', true);
+      if (!silent) showToast('网络波动，文章已锁进本机保险箱，连网后将自动同步云端', 'info', 3400);
     } else {
-      showToast(err.message || '保存失败', 'error');
-      setSaveStatus('保存失败', true);
+      showToast(err.message || '云端同步失败，已安全保存在本机保险箱', 'error');
+      setSaveStatus('已存本机保险箱 · 待重连同步', true);
     }
     return null;
   }
@@ -2255,10 +2341,9 @@ function bindEvents() {
   $('saveDraftBtn').addEventListener('click', () => persistCurrentArticle({ status: 'draft' }));
   $('publishBtn').addEventListener('click', () => persistCurrentArticle({ status: 'published' }));
 
-  // 离开页面或切手机后台时，若仍有未推送的改动立即用 keepalive 落盘到云端
+  // 离开页面、切应用或关闭窗口时，立即 0ms 锁入本机永久保险箱并尝试推送云端
   const flushOnLeave = () => {
-    if (isDirty && currentArticle) {
-      isDirty = false;
+    if (currentArticle && hasAnyEditorContent() && (isDirty || currentArticle._pendingSync)) {
       saveArticleKeepalive(collectArticlePayload());
     }
   };
@@ -2266,6 +2351,7 @@ function bindEvents() {
     if (document.visibilityState === 'hidden') flushOnLeave();
   });
   window.addEventListener('pagehide', flushOnLeave);
+  window.addEventListener('beforeunload', flushOnLeave);
 
   // 快捷键 Cmd/Ctrl + S 保存
   window.addEventListener('keydown', (e) => {
@@ -2474,8 +2560,8 @@ function bindEvents() {
 
   // 新建图文 & 搜索筛选
   $('newArticleBtn').addEventListener('click', async () => {
-    if (isDirty) await persistCurrentArticle({ silent: true });
-    createFreshDraft();
+    if (isDirty && hasAnyEditorContent()) await persistCurrentArticle({ silent: true });
+    createFreshDraft({ focus: true, clearActive: true });
   });
 
   $('sidebarSearch').addEventListener('input', (e) => {
@@ -3359,6 +3445,194 @@ function bindEvents() {
     frame.setAttribute('data-reader-mode', isDark ? 'light' : 'dark');
   });
 
+  // 本地草稿保险箱 & 历史版本快照弹窗
+  let activeVaultTab = 'articles';
+  const formatExactTime = (ts) => {
+    if (!ts) return '刚刚';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '刚刚';
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    const ss = String(d.getSeconds()).padStart(2, '0');
+    return `${mm}-${dd} ${hh}:${mi}:${ss}`;
+  };
+
+  const renderVaultModal = () => {
+    const entries = getVaultEntries();
+    const artPane = $('vaultArticlesPane');
+    const snapPane = $('vaultSnapshotsPane');
+    artPane.hidden = activeVaultTab !== 'articles';
+    snapPane.hidden = activeVaultTab !== 'snapshots';
+
+    if (!entries.length) {
+      artPane.innerHTML = '<div class="vault-empty">本机保险箱目前为空，只要你开始输入文字就会自动建立本地加密草稿副本。</div>';
+    } else {
+      artPane.innerHTML = `<div class="vault-list">${entries
+        .map((e, idx) => {
+          const art = e.article;
+          const plain = stripHtml(art.contentHtml || '');
+          const words = countWords(art.contentHtml || '');
+          return `
+            <div class="vault-item ${e.dirty ? 'is-dirty' : ''}">
+              <div class="vault-item-head">
+                <span class="vault-item-title">${escapeHtml(art.title || '无标题草稿')}</span>
+                <span class="pill ${e.dirty ? 'pill-pending' : 'pill-green'}" style="font-size:11px;">
+                  ${e.dirty ? '尚未同步云端（已安全存本机）' : '已同步云端'}
+                </span>
+              </div>
+              <div class="vault-item-meta">
+                <span>保存于 ${formatExactTime(e.savedAt)}</span>
+                <span>约 ${words} 字</span>
+                <span>${art.status === 'published' ? '已发布文章' : '草稿'}</span>
+              </div>
+              <div class="vault-item-excerpt">${escapeHtml(plain.slice(0, 140) || '（仅有标题或图片）')}</div>
+              <div class="vault-item-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-vault-open="${idx}">打开到编辑器</button>
+                <button type="button" class="btn btn-sm" data-vault-download="${idx}">下载 .md 备份</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('')}</div>`;
+
+      artPane.querySelectorAll('[data-vault-open]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const entry = entries[Number(btn.dataset.vaultOpen)];
+          if (!entry?.article) return;
+          const restored = { ...entry.article, _isUnsaved: false, _pendingSync: Boolean(entry.dirty) };
+          const idx = articles.findIndex((a) => a.id === restored.id);
+          if (idx >= 0) articles[idx] = restored;
+          else articles.unshift(restored);
+          loadArticleIntoEditor(restored, { syncUrl: true });
+          $('vaultModal').hidden = true;
+          showToast('已从本机保险箱恢复文章', 'success', 2000);
+        });
+      });
+
+      artPane.querySelectorAll('[data-vault-download]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const entry = entries[Number(btn.dataset.vaultDownload)];
+          if (!entry?.article) return;
+          const md = htmlToMarkdown(entry.article);
+          const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `${(entry.article.title || 'backup').replace(/[\\/:*?"<>|]/g, '_')}.md`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        });
+      });
+    }
+
+    const curSnaps = currentArticle?.id ? getArticleSnapshots(currentArticle.id) : [];
+    const allSnaps = curSnaps.length
+      ? curSnaps.map((s) => ({ ...s, id: currentArticle.id, isCurrent: true }))
+      : getAllLocalSnapshots().slice(0, 30);
+
+    if (!allSnaps.length) {
+      snapPane.innerHTML = '<div class="vault-empty">暂无历史版本快照，写作过程中系统会每隔约 25 秒自动保存一个可回溯版本。</div>';
+    } else {
+      snapPane.innerHTML = `<div class="vault-list">${allSnaps
+        .map((s, idx) => {
+          const plain = stripHtml(s.contentHtml || '');
+          return `
+            <div class="vault-item">
+              <div class="vault-item-head">
+                <span class="vault-item-title">${escapeHtml(s.title || '无标题草稿')}</span>
+                <span class="pill pill-gray" style="font-size:11px;">${formatExactTime(s.at)} · 约 ${s.wordCount || countWords(s.contentHtml || '')} 字</span>
+              </div>
+              <div class="vault-item-excerpt">${escapeHtml(plain.slice(0, 140) || '（仅有标题或图片）')}</div>
+              <div class="vault-item-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-snap-restore="${idx}">恢复此版本到编辑器</button>
+                <button type="button" class="btn btn-sm" data-snap-copy-new="${idx}">另存为新草稿</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('')}</div>`;
+
+      snapPane.querySelectorAll('[data-snap-restore]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const snap = allSnaps[Number(btn.dataset.snapRestore)];
+          if (!snap) return;
+          const base = articles.find((a) => a.id === snap.id) || currentArticle || {};
+          loadArticleIntoEditor(
+            {
+              ...base,
+              id: snap.id || base.id,
+              title: snap.title || '',
+              summary: snap.summary || base.summary || '',
+              contentHtml: snap.contentHtml || '<p><br></p>',
+              _isUnsaved: false,
+            },
+            { syncUrl: true }
+          );
+          markDirty();
+          $('vaultModal').hidden = true;
+          showToast('已恢复该历史版本，正在自动同步保存', 'success', 2400);
+        });
+      });
+
+      snapPane.querySelectorAll('[data-snap-copy-new]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const snap = allSnaps[Number(btn.dataset.snapCopyNew)];
+          if (!snap) return;
+          createFreshDraft({ focus: false, clearActive: true });
+          titleInput.value = snap.title ? `${snap.title}（恢复副本）` : '恢复副本';
+          autoGrowTitle();
+          editorCanvas.innerHTML = sanitizeArticleHtml(snap.contentHtml || '<p><br></p>');
+          markDirty();
+          $('vaultModal').hidden = true;
+          showToast('已将历史版本另存为新草稿', 'success', 2200);
+        });
+      });
+    }
+  };
+
+  const openVaultModal = (tab = 'articles') => {
+    $('moreActionsMenu').hidden = true;
+    activeVaultTab = tab;
+    $('vaultTabs').querySelectorAll('.vault-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.vaultTab === activeVaultTab);
+    });
+    renderVaultModal();
+    $('vaultModal').hidden = false;
+  };
+
+  $('openVaultBtn')?.addEventListener('click', () => openVaultModal('articles'));
+  $('menuVaultBtn')?.addEventListener('click', () => openVaultModal('articles'));
+  $('closeVaultModal')?.addEventListener('click', () => ($('vaultModal').hidden = true));
+  $('doneVaultModalBtn')?.addEventListener('click', () => ($('vaultModal').hidden = true));
+  $('vaultTabs')?.querySelectorAll('.vault-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeVaultTab = btn.dataset.vaultTab;
+      $('vaultTabs').querySelectorAll('.vault-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      renderVaultModal();
+    });
+  });
+  $('vaultSyncNowBtn')?.addEventListener('click', async () => {
+    if (isDirty && hasAnyEditorContent()) {
+      await persistCurrentArticle({ silent: true });
+    }
+    const res = await flushPendingSync({ silent: false }).catch(() => null);
+    if (res?.needsAuth) {
+      $('vaultModal').hidden = true;
+      openLoginModal();
+      return;
+    }
+    const list = await fetchArticles({ scope: 'all' }).catch(() => null);
+    if (Array.isArray(list)) {
+      articles = list;
+      renderSidebarList();
+    }
+    renderVaultModal();
+    if (res && res.syncedArticles === 0 && res.pendingCount === 0) {
+      showToast('所有本地草稿均已与云端保持一致', 'success', 2000);
+    }
+  });
+
   // 专栏设置
   $('openSettingsBtn').addEventListener('click', openSettingsModal);
   $('closeSettingsModal').addEventListener('click', () => ($('settingsModal').hidden = true));
@@ -3424,29 +3698,57 @@ function bindEvents() {
 }
 
 async function loadStudioData() {
-  // 0ms 秒开本地缓存
+  // 0ms 秒开本地缓存与本机保险箱（绝不丢任何未上云草稿）
   const cSettings = getCachedSettings();
   const cArticles = getCachedArticles('all');
+  const vaultEntries = getVaultEntries();
   const params = new URLSearchParams(window.location.search);
   const targetId = params.get('id');
+  const activeDraftId = getActiveDraftId();
+
   if (cSettings) {
     siteSettings = cSettings;
     document.title = `创作后台 · ${siteSettings.siteName}`;
   }
-  if (cArticles && cArticles.length) {
-    articles = cArticles;
-    if (targetId) {
-      const cachedFound = articles.find((a) => a.id === targetId);
-      if (cachedFound) loadArticleIntoEditor(cachedFound);
-    } else if (!currentArticle) {
-      // 直接进入写文章界面时，默认始终是全新的空白文章（不带出已发布文章或旧草稿）
-      createFreshDraft({ focus: true });
+
+  // 把保险箱里尚未上云的本地草稿与缓存合并，保证 0ms 第一眼就能看到
+  const initialMap = new Map();
+  for (const a of Array.isArray(cArticles) ? cArticles : []) {
+    if (a && a.id) initialMap.set(a.id, a);
+  }
+  for (const entry of vaultEntries) {
+    if (!entry?.article?.id) continue;
+    const prev = initialMap.get(entry.article.id);
+    if (!prev || entry.dirty) {
+      initialMap.set(entry.article.id, { ...entry.article, _pendingSync: Boolean(entry.dirty) });
     }
+  }
+  articles = [...initialMap.values()];
+
+  const pickInitialArticle = (list) => {
+    if (targetId) {
+      return list.find((a) => a.id === targetId) || null;
+    }
+    // 若刚才正在写一篇未发布草稿（被记住在 ACTIVE_DRAFT_KEY），重开/刷新后自动续写，绝不跳空白页吓人
+    if (activeDraftId) {
+      const resumed = list.find((a) => a.id === activeDraftId && a.status !== 'published');
+      if (resumed) return resumed;
+    }
+    // 若保险箱里有尚未同步到云端的本地草稿，优先打开它以便立即确认和同步
+    const pendingDraft = list.find((a) => a._pendingSync && a.status !== 'published');
+    if (pendingDraft) return pendingDraft;
+    return null;
+  };
+
+  if (articles.length) {
+    const initial = pickInitialArticle(articles);
+    if (initial) loadArticleIntoEditor(initial);
+    else if (!currentArticle) createFreshDraft({ focus: true });
   } else if (!targetId && !currentArticle) {
     createFreshDraft({ focus: true });
   }
 
-  // 先自动把任何断网暂存/旧版弱网滞留的文章补传到云端
+  // 先自动把任何断网暂存 / 本机保险箱滞留的文章补传到云端
   await flushPendingSync({ silent: false }).catch(() => null);
 
   const [settings, list] = await Promise.all([
@@ -3460,8 +3762,28 @@ async function loadStudioData() {
   const info = getServerInfo();
   $('logoutBtn').hidden = !(info.authRequired && info.authenticated);
 
+  // 若拉取过程中又抢救出之前缓存里未上云的草稿，立刻自动补传一次
+  if (articles.some((a) => a._pendingSync)) {
+    flushPendingSync({ silent: false })
+      .then((res) => {
+        if (res?.syncedArticles > 0) {
+          fetchArticles({ scope: 'all' })
+            .then((refreshed) => {
+              articles = refreshed;
+              renderSidebarList();
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
+
   // 若用户在后台同步期间已经开始打字，绝不覆盖正在输入的内容
   if (isDirty && currentArticle) {
+    const idx = articles.findIndex((a) => a.id === currentArticle.id);
+    if (idx < 0 && hasAnyEditorContent()) {
+      articles.unshift({ ...collectArticlePayload(), updatedAt: new Date().toISOString(), _pendingSync: true });
+    }
     renderSidebarList();
     return;
   }
@@ -3470,15 +3792,23 @@ async function loadStudioData() {
     const found = articles.find((a) => a.id === targetId);
     if (found) loadArticleIntoEditor(found);
     else createFreshDraft();
-  } else if (!currentArticle || !currentArticle._isUnsaved) {
-    createFreshDraft({ focus: true });
   } else {
-    // 保持已打开的空白新文章，仅补齐刚拉回来的默认作者名和左侧文章列表
-    if (!authorInput.value && siteSettings?.authorName) {
-      authorInput.value = siteSettings.authorName;
-      currentArticle.author = siteSettings.authorName;
+    const resumed = pickInitialArticle(articles);
+    if (resumed) {
+      if (!currentArticle || currentArticle.id !== resumed.id || currentArticle._isUnsaved) {
+        loadArticleIntoEditor(resumed);
+      } else {
+        renderSidebarList();
+      }
+    } else if (!currentArticle || !currentArticle._isUnsaved) {
+      createFreshDraft({ focus: true });
+    } else {
+      if (!authorInput.value && siteSettings?.authorName) {
+        authorInput.value = siteSettings.authorName;
+        currentArticle.author = siteSettings.authorName;
+      }
+      renderSidebarList();
     }
-    renderSidebarList();
   }
 }
 

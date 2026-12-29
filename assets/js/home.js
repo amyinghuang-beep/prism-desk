@@ -12,7 +12,7 @@ import {
   resolveCoverUrl,
   getArticleUrl,
   showToast,
-} from './api.js?v=20261229f';
+} from './api.js?v=20261229g';
 import {
   escapeHtml,
   formatDate,

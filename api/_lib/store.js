@@ -4,6 +4,7 @@ import {
   getJsonObject,
   putJsonObject,
   deleteObject,
+  listObjectKeys,
 } from './object-storage.js';
 
 export const DEFAULT_SETTINGS = {
@@ -229,6 +230,33 @@ async function loadAllArticlesFast() {
 }
 
 export async function listArticles({ includeDrafts = false } = {}) {
+  const info = getActiveStorageInfo();
+  if (includeDrafts && info.type === 'object-storage') {
+    const [bundle, objectKeys] = await Promise.all([
+      loadAllArticlesFast(),
+      listObjectKeys('data/articles/').catch(() => []),
+    ]);
+    const byId = new Map(bundle.map((a) => [a.id, a]));
+    const missingIds = [];
+    for (const key of objectKeys) {
+      const m = key.match(/^data\/articles\/([^/]+)\.json$/);
+      if (m && m[1] && !byId.has(m[1])) missingIds.push(m[1]);
+    }
+    if (missingIds.length) {
+      // 自愈：若存在因并发写入而未被收录进 articles_bundle 的单篇文章，自动捞回并修复索引！
+      const recovered = (await Promise.all(missingIds.map((id) => kvGetJson(`articles/${id}`, null)))).filter(Boolean);
+      if (recovered.length) {
+        for (const art of recovered) byId.set(art.id, art);
+        const healed = sortArticlesList([...byId.values()]);
+        await Promise.all([
+          kvSetJson('articles_bundle', healed),
+          kvSetJson('article_ids', healed.map((a) => a.id)),
+        ]).catch(() => {});
+        return healed;
+      }
+    }
+    return sortArticlesList(bundle);
+  }
   const list = await loadAllArticlesFast();
   return sortArticlesList(list.filter((a) => includeDrafts || a.status === 'published'));
 }
@@ -245,9 +273,9 @@ export async function getArticleById(id) {
 export async function upsertArticle(input) {
   const now = new Date().toISOString();
   const id = sanitizeId(input.id) || `post-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`;
-  const list = await loadAllArticlesFast();
-  const idx = list.findIndex((a) => a.id === id);
-  const existing = idx >= 0 ? list[idx] : {};
+  // 优先读取单篇最新文件，避免被旧索引覆盖互动数据或创建时间
+  const existingDirect = await kvGetJson(`articles/${id}`, null);
+  const existing = existingDirect || {};
 
   const status = input.status === 'published' ? 'published' : 'draft';
   const next = {
@@ -273,14 +301,18 @@ export async function upsertArticle(input) {
     publishedAt: status === 'published' ? (existing.publishedAt || now) : (existing.publishedAt || ''),
   };
 
+  // 第 1 步：先确保单篇独立文件安全落盘（哪怕后续索引发生极端并发，单篇原文也 100% 永不丢失）
+  await kvSetJson(`articles/${id}`, next);
+
+  // 第 2 步：读取最新聚合索引并合并写入
+  const list = await loadAllArticlesFast();
+  const idx = list.findIndex((a) => a.id === id);
   if (idx >= 0) list[idx] = next;
   else list.unshift(next);
   const sorted = sortArticlesList(list);
   const ids = sorted.map((a) => a.id);
 
-  // 并行写入单篇文件 + 聚合索引，一次往返完成落盘
   await Promise.all([
-    kvSetJson(`articles/${id}`, next),
     kvSetJson('articles_bundle', sorted),
     kvSetJson('article_ids', ids),
   ]);
@@ -301,15 +333,21 @@ export async function removeArticle(id) {
 }
 
 export async function saveExactArticle(article) {
+  // 互动操作（阅读量/点赞/留言）只合并互动字段，绝不拿旧快照覆盖作者正在编辑的最新正文！
+  const latest = (await kvGetJson(`articles/${article.id}`, null)) || article;
+  const merged = {
+    ...latest,
+    views: article.views,
+    likes: article.likes,
+    comments: Array.isArray(article.comments) ? article.comments : (latest.comments || []),
+  };
+  await kvSetJson(`articles/${merged.id}`, merged);
   const list = await loadAllArticlesFast();
-  const idx = list.findIndex((a) => a.id === article.id);
-  if (idx >= 0) list[idx] = article;
-  else list.unshift(article);
-  await Promise.all([
-    kvSetJson(`articles/${article.id}`, article),
-    kvSetJson('articles_bundle', sortArticlesList(list)),
-  ]);
-  return article;
+  const idx = list.findIndex((a) => a.id === merged.id);
+  if (idx >= 0) list[idx] = merged;
+  else list.unshift(merged);
+  await kvSetJson('articles_bundle', sortArticlesList(list));
+  return merged;
 }
 
 // ===== 碎片化小 Note（碎念） =====
