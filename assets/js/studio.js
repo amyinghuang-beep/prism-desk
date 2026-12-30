@@ -2568,6 +2568,29 @@ function bindEvents() {
     setSidebarCollapsed(next);
   });
 
+  // 顶部手动刷新同步按钮：先安全落盘当前未保存修改，再从云端拉取其他设备最新文章与草稿
+  const studioRefreshBtn = $('studioRefreshBtn');
+  studioRefreshBtn?.addEventListener('click', async () => {
+    if (studioRefreshBtn.classList.contains('is-spinning')) return;
+    studioRefreshBtn.classList.add('is-spinning');
+    studioRefreshBtn.disabled = true;
+    try {
+      if (isDirty && hasAnyEditorContent()) {
+        await persistCurrentArticle({ silent: true });
+      }
+      await refreshStudioFromCloud({ manual: true });
+    } catch (err) {
+      if (err?.status === 401) {
+        openLoginModal();
+      } else {
+        showToast(err?.message || '刷新同步失败，请检查网络后重试', 'error');
+      }
+    } finally {
+      studioRefreshBtn.classList.remove('is-spinning');
+      studioRefreshBtn.disabled = false;
+    }
+  });
+
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
       e.preventDefault();
@@ -4215,7 +4238,7 @@ async function loadStudioData() {
   }
 }
 
-async function refreshStudioFromCloud() {
+async function refreshStudioFromCloud({ manual = false } = {}) {
   if (!$('loginModal').hidden) return;
   const genBefore = editorSessionGen;
   const seqBefore = editSeq;
@@ -4224,6 +4247,7 @@ async function refreshStudioFromCloud() {
   articles = list;
   renderSidebarList();
   // 严格校验：只有当前完全无未保存输入、会话未切换、且云端版本严格更新（>1秒）时才同步到编辑器
+  let updatedCurrent = false;
   if (
     !isDirty &&
     !currentArticle?._pendingSync &&
@@ -4237,7 +4261,18 @@ async function refreshStudioFromCloud() {
     if (cloudVersion && cloudTs > curTs + 1000) {
       loadArticleIntoEditor(cloudVersion);
       setSaveStatus('已同步其他设备最新修改', false);
+      updatedCurrent = true;
     }
+  }
+  if (manual) {
+    const draftCount = articles.filter((a) => a.status !== 'published').length;
+    showToast(
+      updatedCurrent
+        ? `已刷新并更新当前文章（共 ${articles.length} 篇，含 ${draftCount} 篇草稿）`
+        : `已从云端刷新最新列表（共 ${articles.length} 篇，含 ${draftCount} 篇草稿）`,
+      'success',
+      2000
+    );
   }
 }
 

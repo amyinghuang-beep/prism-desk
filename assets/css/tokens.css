@@ -658,3 +658,42 @@ img {
     max-height: 86dvh;
   }
 }
+
+
+/* ====== 全局手动刷新同步按钮（主界面 & 编写界面通用） ====== */
+.refresh-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.refresh-sync-btn svg {
+  flex-shrink: 0;
+  transition: transform 240ms ease;
+}
+
+.refresh-sync-btn.is-spinning svg {
+  animation: prismRefreshSpin 720ms linear infinite;
+}
+
+@keyframes prismRefreshSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 720px) {
+  .refresh-sync-btn .refresh-label {
+    display: none;
+  }
+  .refresh-sync-btn {
+    padding: 0 8px !important;
+    min-width: 34px;
+  }
+}

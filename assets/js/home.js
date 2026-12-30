@@ -310,10 +310,23 @@ async function boot() {
 
   await syncFromCloud({ manual: false });
 
-  // 点击顶部同步徽章可立即手动拉取云端最新内容（或跳转补传未登录暂存项）
-  document.getElementById('modeBadge')?.addEventListener('click', () => {
-    syncFromCloud({ manual: true });
-  });
+  // 点击顶部刷新按钮或同步徽章可立即手动拉取云端最新内容
+  const refreshBtn = document.getElementById('homeRefreshBtn');
+  const triggerManualRefresh = async () => {
+    if (refreshBtn?.classList.contains('is-spinning')) return;
+    refreshBtn?.classList.add('is-spinning');
+    if (refreshBtn) refreshBtn.disabled = true;
+    try {
+      await syncFromCloud({ manual: true });
+    } catch (err) {
+      showToast(err?.message || '刷新失败，请检查网络后重试', 'error');
+    } finally {
+      refreshBtn?.classList.remove('is-spinning');
+      if (refreshBtn) refreshBtn.disabled = false;
+    }
+  };
+  refreshBtn?.addEventListener('click', triggerManualRefresh);
+  document.getElementById('modeBadge')?.addEventListener('click', triggerManualRefresh);
 
   // 极省流量按需跨端同步：仅在切回标签页、手机亮屏返回、恢复网络时刷新（零后台定时轮询）
   subscribeLiveSync(() => syncFromCloud({ manual: false }), { intervalMs: 0, cooldownMs: 8000 });

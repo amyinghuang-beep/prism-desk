@@ -16,7 +16,7 @@
   <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
-  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261229b" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261230a" />
   <link rel="stylesheet" href="/assets/css/reader.css?v=20261229i" />
 </head>
 <body>
@@ -39,6 +39,14 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
+        </button>
+        <button type="button" class="btn btn-ghost refresh-sync-btn" id="homeRefreshBtn" title="从云端刷新最新长文与碎念" aria-label="刷新同步">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          <span class="refresh-label">刷新</span>
         </button>
         <a href="/board.html" class="btn desktop-only-btn">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -161,6 +169,6 @@
     </a>
   </nav>
 
-  <script type="module" src="/assets/js/home.js?v=20261229i"></script>
+  <script type="module" src="/assets/js/home.js?v=20261230a"></script>
 </body>
 </html>
