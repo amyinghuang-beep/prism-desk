@@ -243,6 +243,10 @@ class InkPressHandler(BaseHTTPRequestHandler):
                 if not found:
                     return self.send_json(404, {"error": "文章不存在"})
                 return self.send_json(200, {"article": found})
+            if scope == "trash":
+                trash = store.get("trash", [])
+                trash.sort(key=lambda a: a.get("deletedAt") or "", reverse=True)
+                return self.send_json(200, {"articles": trash})
             items = [a for a in store["articles"] if scope == "all" or a.get("status") == "published"]
             items.sort(
                 key=lambda a: (bool(a.get("pinned")), a.get("publishedAt") or a.get("updatedAt") or ""),
@@ -394,12 +398,30 @@ class InkPressHandler(BaseHTTPRequestHandler):
 
         if path == "/api/articles":
             store = load_store()
+            if body.get("action") == "restore_trash":
+                rid = body.get("id")
+                trash = store.setdefault("trash", [])
+                found = next((a for a in trash if a["id"] == rid), None)
+                if not found:
+                    return self.send_json(404, {"error": "回收站中找不到该文章"})
+                store["trash"] = [a for a in trash if a["id"] != rid]
+                prev_status = found.get("previousStatus", "draft")
+                target_status = body.get("targetStatus") or ("archived" if prev_status == "archived" else "draft")
+                restored = {k: v for k, v in found.items() if k not in ("deletedAt", "previousStatus")}
+                restored["status"] = target_status
+                restored["updatedAt"] = now_iso()
+                store["articles"] = [a for a in store["articles"] if a["id"] != rid]
+                store["articles"].insert(0, restored)
+                save_store(store)
+                return self.send_json(200, {"ok": True, "article": restored})
+
             inp = body.get("article") or {}
             now = now_iso()
             art_id = inp.get("id") or f"post-{int(time.time())}-{secrets.token_hex(2)}"
             idx = next((i for i, a in enumerate(store["articles"]) if a["id"] == art_id), -1)
             existing = store["articles"][idx] if idx >= 0 else {}
-            status = "published" if inp.get("status") == "published" else "draft"
+            raw_status = inp.get("status")
+            status = "published" if raw_status == "published" else "archived" if raw_status == "archived" else "draft"
             merged = {
                 "views": 0,
                 "likes": 0,
@@ -471,10 +493,27 @@ class InkPressHandler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "notes": notes})
         if parsed.path == "/api/articles":
             art_id = (qs.get("id") or [""])[0]
+            permanent = (qs.get("permanent") or [""])[0] == "1"
+            scope = (qs.get("scope") or [""])[0]
+            empty_flag = (qs.get("empty") or [""])[0] == "1"
             store = load_store()
+            trash = store.setdefault("trash", [])
+            if scope == "trash" and empty_flag:
+                store["trash"] = []
+                save_store(store)
+                return self.send_json(200, {"ok": True})
+            if permanent:
+                store["trash"] = [a for a in trash if a["id"] != art_id]
+                save_store(store)
+                return self.send_json(200, {"ok": True, "permanent": True})
+            target = next((a for a in store["articles"] if a["id"] == art_id), None)
+            trashed = None
+            if target:
+                trashed = {**target, "previousStatus": target.get("status", "draft"), "deletedAt": now_iso()}
+                store["trash"] = [trashed] + [a for a in trash if a["id"] != art_id]
             store["articles"] = [a for a in store["articles"] if a["id"] != art_id]
             save_store(store)
-            return self.send_json(200, {"ok": True})
+            return self.send_json(200, {"ok": True, "trashed": trashed})
         self.send_json(404, {"error": "Not found"})
 
 

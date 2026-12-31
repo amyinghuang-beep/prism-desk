@@ -277,7 +277,7 @@ export async function upsertArticle(input) {
   const existingDirect = await kvGetJson(`articles/${id}`, null);
   const existing = existingDirect || {};
 
-  const status = input.status === 'published' ? 'published' : 'draft';
+  const status = input.status === 'published' ? 'published' : input.status === 'archived' ? 'archived' : 'draft';
   const next = {
     id,
     title: String(input.title || '').slice(0, 100),
@@ -363,16 +363,97 @@ export async function getArticleHistory(id) {
   return Array.isArray(hist) ? hist : [];
 }
 
-export async function removeArticle(id) {
+// ===== 云端回收站（软删除，永远可一键找回） =====
+function sortTrashList(list = []) {
+  return [...list].sort((a, b) => new Date(b.deletedAt || 0).getTime() - new Date(a.deletedAt || 0).getTime());
+}
+
+export async function listTrashArticles() {
+  const stored = await kvGetJson('trash', []);
+  return Array.isArray(stored) ? sortTrashList(stored) : [];
+}
+
+export async function moveArticleToTrash(id) {
   const safeId = sanitizeId(id);
-  if (!safeId) return false;
-  const list = (await loadAllArticlesFast()).filter((a) => a.id !== safeId);
-  const ids = list.map((a) => a.id);
+  if (!safeId) return null;
+  const list = await loadAllArticlesFast();
+  const direct = await kvGetJson(`articles/${safeId}`, null);
+  const target = direct || list.find((a) => a.id === safeId) || null;
+
+  const remaining = list.filter((a) => a.id !== safeId);
+  const ids = remaining.map((a) => a.id);
+
+  let trashedEntry = null;
+  if (target) {
+    const now = new Date().toISOString();
+    trashedEntry = {
+      ...target,
+      previousStatus: target.status || 'draft',
+      deletedAt: now,
+    };
+    const trash = (await listTrashArticles()).filter((a) => a.id !== safeId);
+    trash.unshift(trashedEntry);
+    await Promise.all([
+      kvSetJson(`trash/${safeId}`, trashedEntry),
+      kvSetJson('trash', sortTrashList(trash).slice(0, 200)),
+    ]);
+  }
+
   await Promise.all([
     kvDelete(`articles/${safeId}`),
-    kvSetJson('articles_bundle', list),
+    kvSetJson('articles_bundle', remaining),
     kvSetJson('article_ids', ids),
   ]);
+  return trashedEntry;
+}
+
+export async function restoreTrashArticle(id, targetStatus = '') {
+  const safeId = sanitizeId(id);
+  if (!safeId) return null;
+  const trash = await listTrashArticles();
+  const direct = await kvGetJson(`trash/${safeId}`, null);
+  const entry = direct || trash.find((a) => a.id === safeId) || null;
+  if (!entry) return null;
+
+  const { deletedAt, previousStatus, ...rest } = entry;
+  const nextStatus =
+    targetStatus === 'published' || targetStatus === 'archived' || targetStatus === 'draft'
+      ? targetStatus
+      : previousStatus === 'archived'
+        ? 'archived'
+        : 'draft';
+
+  const restored = await upsertArticle({ ...rest, id: safeId, status: nextStatus });
+  const nextTrash = trash.filter((a) => a.id !== safeId);
+  await Promise.all([
+    kvDelete(`trash/${safeId}`),
+    kvSetJson('trash', nextTrash),
+  ]);
+  return restored;
+}
+
+export async function purgeTrashArticle(id) {
+  const safeId = sanitizeId(id);
+  if (!safeId) return false;
+  const nextTrash = (await listTrashArticles()).filter((a) => a.id !== safeId);
+  await Promise.all([
+    kvDelete(`trash/${safeId}`),
+    kvSetJson('trash', nextTrash),
+  ]);
+  return true;
+}
+
+export async function emptyTrash() {
+  const trash = await listTrashArticles();
+  await Promise.all([
+    ...trash.map((a) => kvDelete(`trash/${sanitizeId(a.id)}`).catch(() => {})),
+    kvSetJson('trash', []),
+  ]);
+  return true;
+}
+
+export async function removeArticle(id) {
+  await moveArticleToTrash(id);
   return true;
 }
 

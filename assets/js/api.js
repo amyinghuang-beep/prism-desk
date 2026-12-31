@@ -14,6 +14,8 @@ const LS_LIKED_KEY = 'inkpress_liked_ids_v1';
 const CACHE_SETTINGS_KEY = 'prism_cache_settings_v1';
 const CACHE_ARTICLES_PUB_KEY = 'prism_cache_articles_pub_v1';
 const CACHE_ARTICLES_ALL_KEY = 'prism_cache_articles_all_v1';
+const CACHE_TRASH_KEY = 'prism_cache_trash_v1';
+const LS_TRASH_KEY = 'inkpress_trash_v1';
 const CACHE_NOTES_KEY = 'prism_cache_notes_v1';
 const CACHE_BOARDS_KEY = 'prism_cache_boards_v1';
 const LS_BOARDS_KEY = 'inkpress_boards_v1';
@@ -975,6 +977,11 @@ export async function saveArticle(article) {
 export async function deleteArticle(id) {
   markArticleDeletedLocally(id);
   removeFromVault(id);
+  let targetCache = null;
+  const cachedAll = readJsonLs(CACHE_ARTICLES_ALL_KEY, null);
+  if (Array.isArray(cachedAll)) {
+    targetCache = cachedAll.find((a) => a.id === id) || null;
+  }
   const prune = (key) => {
     const cached = readJsonLs(key, null);
     if (Array.isArray(cached)) writeJsonLs(key, cached.filter((a) => a.id !== id));
@@ -982,16 +989,120 @@ export async function deleteArticle(id) {
   prune(CACHE_ARTICLES_ALL_KEY);
   prune(CACHE_ARTICLES_PUB_KEY);
   dequeuePendingArticle(id);
+
   await initClient({ force: backendMode !== 'api' });
   if (backendMode === 'api') {
-    await apiFetch(`/api/articles?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/articles?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const trashed = res?.trashed || (targetCache ? { ...targetCache, previousStatus: targetCache.status || 'draft', deletedAt: new Date().toISOString() } : null);
+    if (trashed) {
+      const prevTrash = readJsonLs(CACHE_TRASH_KEY, []) || [];
+      writeJsonLs(CACHE_TRASH_KEY, [trashed, ...prevTrash.filter((a) => a.id !== id)].slice(0, 200));
+    }
+    return res || { ok: true };
+  }
+  if (isCloudOrigin()) {
+    throw new Error('网络暂不可用，请连网后再移入回收站');
+  }
+  const list = readLocalArticles();
+  const found = list.find((a) => a.id === id);
+  if (found) {
+    const localTrash = readJsonLs(LS_TRASH_KEY, []) || [];
+    const entry = { ...found, previousStatus: found.status || 'draft', deletedAt: new Date().toISOString() };
+    const nextTrash = [entry, ...localTrash.filter((a) => a.id !== id)].slice(0, 200);
+    writeJsonLs(LS_TRASH_KEY, nextTrash);
+    writeJsonLs(CACHE_TRASH_KEY, nextTrash);
+  }
+  writeLocalArticles(list.filter((a) => a.id !== id));
+  return { ok: true };
+}
+
+export function getCachedTrashArticles() {
+  const list = readJsonLs(CACHE_TRASH_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export async function fetchTrashArticles() {
+  await initClient({ force: serverInfo.offline });
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/articles?scope=trash');
+    const list = Array.isArray(data.articles) ? data.articles : [];
+    writeJsonLs(CACHE_TRASH_KEY, list);
+    return list;
+  }
+  if (isCloudOrigin() && serverInfo.offline) {
+    return getCachedTrashArticles();
+  }
+  const local = readJsonLs(LS_TRASH_KEY, []);
+  const list = Array.isArray(local) ? local : [];
+  writeJsonLs(CACHE_TRASH_KEY, list);
+  return list;
+}
+
+export async function restoreTrashArticle(id, targetStatus = '') {
+  unmarkArticleDeletedLocally(id);
+  await initClient({ force: backendMode !== 'api' });
+  if (backendMode === 'api') {
+    const data = await apiFetch('/api/articles', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'restore_trash', id, targetStatus }),
+    });
+    const prevTrash = readJsonLs(CACHE_TRASH_KEY, []) || [];
+    writeJsonLs(CACHE_TRASH_KEY, prevTrash.filter((a) => a.id !== id));
+    if (data.article) {
+      cacheArticleInstant(data.article, { dirty: false });
+    }
+    return data.article;
+  }
+  if (isCloudOrigin()) {
+    throw new Error('网络暂不可用，请连网后再恢复');
+  }
+  const localTrash = readJsonLs(LS_TRASH_KEY, []) || [];
+  const entry = localTrash.find((a) => a.id === id);
+  if (!entry) throw new Error('回收站中找不到该文章');
+  const nextTrash = localTrash.filter((a) => a.id !== id);
+  writeJsonLs(LS_TRASH_KEY, nextTrash);
+  writeJsonLs(CACHE_TRASH_KEY, nextTrash);
+  const { deletedAt, previousStatus, ...rest } = entry;
+  const restored = {
+    ...rest,
+    status: targetStatus || (previousStatus === 'archived' ? 'archived' : 'draft'),
+    updatedAt: new Date().toISOString(),
+  };
+  const list = [restored, ...readLocalArticles().filter((a) => a.id !== id)];
+  writeLocalArticles(list);
+  cacheArticleInstant(restored, { dirty: false });
+  return restored;
+}
+
+export async function purgeTrashArticle(id) {
+  await initClient({ force: backendMode !== 'api' });
+  if (backendMode === 'api') {
+    await apiFetch(`/api/articles?id=${encodeURIComponent(id)}&permanent=1`, { method: 'DELETE' });
+    const prevTrash = readJsonLs(CACHE_TRASH_KEY, []) || [];
+    writeJsonLs(CACHE_TRASH_KEY, prevTrash.filter((a) => a.id !== id));
     return true;
   }
   if (isCloudOrigin()) {
-    throw new Error('网络暂不可用，请连网后再删除');
+    throw new Error('网络暂不可用，请连网后再彻底删除');
   }
-  const list = readLocalArticles().filter((a) => a.id !== id);
-  writeLocalArticles(list);
+  const localTrash = (readJsonLs(LS_TRASH_KEY, []) || []).filter((a) => a.id !== id);
+  writeJsonLs(LS_TRASH_KEY, localTrash);
+  writeJsonLs(CACHE_TRASH_KEY, localTrash);
+  return true;
+}
+
+export async function emptyTrashArticles() {
+  await initClient({ force: backendMode !== 'api' });
+  if (backendMode === 'api') {
+    await apiFetch('/api/articles?scope=trash&empty=1', { method: 'DELETE' });
+    writeJsonLs(CACHE_TRASH_KEY, []);
+    return true;
+  }
+  if (isCloudOrigin()) {
+    throw new Error('网络暂不可用，请连网后再清空回收站');
+  }
+  writeJsonLs(LS_TRASH_KEY, []);
+  writeJsonLs(CACHE_TRASH_KEY, []);
   return true;
 }
 

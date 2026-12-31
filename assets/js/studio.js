@@ -13,6 +13,11 @@ import {
   saveArticleKeepalive,
   saveArticle,
   deleteArticle,
+  fetchTrashArticles,
+  getCachedTrashArticles,
+  restoreTrashArticle,
+  purgeTrashArticle,
+  emptyTrashArticles,
   interactArticle,
   uploadImage,
   uploadImageBlob,
@@ -30,7 +35,7 @@ import {
   setActiveDraftId,
   getActiveDraftId,
   getPendingSyncSummary,
-} from './api.js?v=20261229j';
+} from './api.js?v=20261231a';
 import {
   ARTICLE_THEMES,
   COVER_PRESETS,
@@ -85,6 +90,7 @@ const SLASH_COMMANDS = [
 
 let siteSettings = null;
 let articles = [];
+let trashArticles = [];
 let currentArticle = null;
 let sidebarFilter = 'all';
 let sidebarSearch = '';
@@ -144,7 +150,7 @@ function hasAnyEditorContent() {
 function updateSidebarDraftBadge() {
   const badge = $('sidebarDraftBadge');
   if (!badge) return;
-  const draftCount = articles.filter((a) => a.status !== 'published').length;
+  const draftCount = articles.filter((a) => a.status === 'draft').length;
   const pendingCount = articles.filter((a) => a._pendingSync).length + getPendingSyncSummary().articles;
   if (draftCount > 0 || pendingCount > 0) {
     badge.hidden = false;
@@ -152,6 +158,27 @@ function updateSidebarDraftBadge() {
     badge.classList.toggle('has-pending', pendingCount > 0);
   } else {
     badge.hidden = true;
+  }
+}
+
+function updateArticleStatusUi(status) {
+  const isPub = status === 'published';
+  const isArchived = status === 'archived';
+  $('publishBtn').textContent = isPub ? '更新' : '发布';
+  const pill = $('articleStatePill');
+  if (pill) {
+    pill.textContent = isPub ? '已发布' : isArchived ? '已归档（仅自己可见）' : '草稿';
+    pill.className = `pill ${isPub ? 'pill-green' : isArchived ? 'pill-archive' : 'pill-gray'}`;
+  }
+  const archBtn = $('archiveArticleBtn');
+  if (archBtn) {
+    archBtn.textContent = isArchived ? '移回草稿' : '归档';
+    archBtn.classList.toggle('is-archived', isArchived);
+    archBtn.title = isArchived ? '取消归档，移回草稿箱继续编辑' : '归档：舍不得删但不对外发布，仅自己可见';
+  }
+  const menuArchBtn = $('menuArchiveBtn');
+  if (menuArchBtn) {
+    menuArchBtn.textContent = isArchived ? '↩ 取消归档（移回草稿）' : '📦 归档本文（不发布）';
   }
 }
 
@@ -186,7 +213,7 @@ function markDirty() {
       if (idx >= 0) articles[idx] = { ...articles[idx], ...localDraft };
       else articles.unshift(localDraft);
       syncUrlWithArticleId(localDraft.id);
-      if (localDraft.status !== 'published') {
+      if (localDraft.status === 'draft') {
         setActiveDraftId(localDraft.id);
       }
       renderSidebarList();
@@ -434,19 +461,23 @@ function renderSidebarList() {
     .map((a) => {
       const active = currentArticle && currentArticle.id === a.id;
       const isPub = a.status === 'published';
+      const isArchived = a.status === 'archived';
       const isPending = Boolean(a._pendingSync);
+      const pillClass = isPub ? 'pill-green' : isArchived ? 'pill-archive' : 'pill-gray';
+      const pillText = isPub ? '已发布' : isArchived ? '归档' : '草稿';
       return `
         <div class="doc-item ${active ? 'active' : ''}" data-doc-id="${escapeHtml(a.id)}">
           <div class="doc-item-title">${escapeHtml(a.title || '无标题草稿')}</div>
           <div class="doc-item-meta">
             <span>
-              <span class="pill ${isPub ? 'pill-green' : 'pill-gray'}" style="padding:1px 6px;font-size:11px;">${isPub ? '已发布' : '草稿'}</span>
+              <span class="pill ${pillClass}" style="padding:1px 6px;font-size:11px;">${pillText}</span>
               ${isPending ? '<span class="pill pill-pending" style="padding:1px 6px;font-size:10.5px;margin-left:4px;">本机已存</span>' : ''}
               <span style="margin-left:5px;">${formatRelativeDate(a.updatedAt)}</span>
             </span>
             <span class="doc-item-actions">
               ${isPub ? `<a href="${getArticleUrl(a.id)}" target="_blank" class="mini-icon-btn" title="查看公开页" onclick="event.stopPropagation()">↗</a>` : ''}
-              <button type="button" class="mini-icon-btn danger" data-delete-id="${escapeHtml(a.id)}" title="删除文章">✕</button>
+              <button type="button" class="mini-icon-btn" data-archive-id="${escapeHtml(a.id)}" title="${isArchived ? '取消归档，移回草稿' : '归档（私密保存，不发布）'}">${isArchived ? '↩' : '📦'}</button>
+              <button type="button" class="mini-icon-btn danger" data-delete-id="${escapeHtml(a.id)}" title="移入回收站">✕</button>
             </span>
           </div>
         </div>
@@ -476,23 +507,56 @@ function renderSidebarList() {
     });
   });
 
+  listEl.querySelectorAll('[data-archive-id]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.archiveId;
+      const target = articles.find((x) => x.id === id);
+      if (!target) return;
+      const nextStatus = target.status === 'archived' ? 'draft' : 'archived';
+      if (currentArticle?.id === id) {
+        await persistCurrentArticle({ status: nextStatus, silent: false });
+        return;
+      }
+      try {
+        const saved = await saveArticle({ ...target, status: nextStatus });
+        const idx = articles.findIndex((a) => a.id === saved.id);
+        if (idx >= 0) articles[idx] = { ...saved, _pendingSync: false };
+        renderSidebarList();
+        showToast(
+          nextStatus === 'archived'
+            ? `《${target.title || '无标题'}》已归档（仅自己可见，不对外发布）`
+            : `《${target.title || '无标题'}》已移回草稿箱`,
+          'success',
+          2200
+        );
+      } catch (err) {
+        showToast(err.message || '操作失败', 'error');
+      }
+    });
+  });
+
   listEl.querySelectorAll('[data-delete-id]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.deleteId;
       const target = articles.find((x) => x.id === id);
-      if (!confirm(`确定永久删除《${target?.title || '无标题草稿'}》吗？此操作无法撤销。`)) return;
+      if (!confirm(`确定将《${target?.title || '无标题草稿'}》移入回收站吗？\n（可在左下角「🛟 保险箱/回收站」随时一键找回）`)) return;
       try {
-        await deleteArticle(id);
+        const res = await deleteArticle(id);
         articles = articles.filter((x) => x.id !== id);
+        if (res?.trashed) {
+          trashArticles = [res.trashed, ...trashArticles.filter((t) => t.id !== id)];
+        }
         if (currentArticle?.id === id) {
+          setActiveDraftId('');
           if (articles.length) loadArticleIntoEditor(articles[0]);
-          else createFreshDraft();
+          else createFreshDraft({ focus: true, clearActive: true });
         }
         renderSidebarList();
-        showToast('文章已删除', 'success');
+        showToast('已移入回收站，可在「🛟 保险箱/回收站」随时找回', 'success', 2600);
       } catch (err) {
-        showToast(err.message || '删除失败', 'error');
+        showToast(err.message || '移入回收站失败', 'error');
       }
     });
   });
@@ -524,10 +588,7 @@ function loadArticleIntoEditor(article, { syncUrl = true } = {}) {
   normalizeBareDivsToParagraphs(editorCanvas);
   editorCanvas.setAttribute('data-theme', article.theme || siteSettings?.defaultTheme || 'warm-paper');
 
-  const isPub = article.status === 'published';
-  $('publishBtn').textContent = isPub ? '更新' : '发布';
-  $('articleStatePill').textContent = isPub ? '已发布' : '草稿';
-  $('articleStatePill').className = `pill ${isPub ? 'pill-green' : 'pill-gray'}`;
+  updateArticleStatusUi(article.status);
 
   renderThemePicker();
   updateCoverPreview();
@@ -549,7 +610,7 @@ function loadArticleIntoEditor(article, { syncUrl = true } = {}) {
   if (syncUrl) {
     syncUrlWithArticleId(article.id && !article._isUnsaved ? article.id : '');
   }
-  if (article.id && !article._isUnsaved && article.status !== 'published') {
+  if (article.id && !article._isUnsaved && article.status === 'draft') {
     setActiveDraftId(article.id);
   }
 }
@@ -717,14 +778,12 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
       isDirty = false;
     }
 
-    const isPub = saved.status === 'published';
-    $('publishBtn').textContent = isPub ? '更新' : '发布';
-    $('articleStatePill').textContent = isPub ? '已发布' : '草稿';
-    $('articleStatePill').className = `pill ${isPub ? 'pill-green' : 'pill-gray'}`;
+    updateArticleStatusUi(saved.status);
 
     // 关键：同步网址 ?id=，刷新或重开页面绝不跳回空白页！
     syncUrlWithArticleId(saved.id);
-    if (!isPub) setActiveDraftId(saved.id);
+    if (saved.status === 'draft') setActiveDraftId(saved.id);
+    else if (saved.status === 'archived' && getActiveDraftId() === saved.id) setActiveDraftId('');
 
     const nowTime = new Date();
     const hhmm = `${String(nowTime.getHours()).padStart(2, '0')}:${String(nowTime.getMinutes()).padStart(2, '0')}`;
@@ -749,6 +808,8 @@ async function persistCurrentArticle({ status = null, silent = false } = {}) {
         } else {
           showToast('更新成功！文章已同步上线', 'success');
         }
+      } else if (status === 'archived') {
+        showToast('已归档！仅自己可见，不会对外发布，可在左侧「归档」随时查阅', 'success', 2600);
       } else {
         showToast('草稿已保存并同步云端', 'success', 1800);
       }
@@ -2609,7 +2670,21 @@ function bindEvents() {
     document.execCommand('redo');
   });
 
-  // 保存 / 发布
+  // 保存 / 归档 / 发布
+  const toggleArchiveCurrent = () => {
+    if (!currentArticle) return;
+    if (!hasAnyEditorContent()) {
+      showToast('空白文章无需归档，请先输入内容', 'info', 1800);
+      return;
+    }
+    const nextStatus = currentArticle.status === 'archived' ? 'draft' : 'archived';
+    persistCurrentArticle({ status: nextStatus, silent: false });
+  };
+  $('archiveArticleBtn')?.addEventListener('click', toggleArchiveCurrent);
+  $('menuArchiveBtn')?.addEventListener('click', () => {
+    $('moreActionsMenu').hidden = true;
+    toggleArchiveCurrent();
+  });
   $('saveDraftBtn').addEventListener('click', () => persistCurrentArticle({ status: 'draft' }));
   $('publishBtn').addEventListener('click', () => persistCurrentArticle({ status: 'published' }));
 
@@ -3890,17 +3965,29 @@ function bindEvents() {
     const entries = getVaultEntries();
     const artPane = $('vaultArticlesPane');
     const snapPane = $('vaultSnapshotsPane');
+    const trashPane = $('vaultTrashPane');
+    const syncBtn = $('vaultSyncNowBtn');
+    const emptyTrashBtn = $('vaultEmptyTrashBtn');
+    const trashTabBtn = $('vaultTrashTabBtn');
+
     artPane.hidden = activeVaultTab !== 'articles';
     snapPane.hidden = activeVaultTab !== 'snapshots';
+    if (trashPane) trashPane.hidden = activeVaultTab !== 'trash';
+    if (syncBtn) syncBtn.hidden = activeVaultTab === 'trash';
+    if (emptyTrashBtn) emptyTrashBtn.hidden = activeVaultTab !== 'trash' || !trashArticles.length;
+    if (trashTabBtn) {
+      trashTabBtn.textContent = trashArticles.length ? `🗑 回收站 (${trashArticles.length})` : '🗑 回收站';
+    }
 
     if (!entries.length) {
-      artPane.innerHTML = '<div class="vault-empty">本机保险箱目前为空，只要你开始输入文字就会自动建立本地加密草稿副本。</div>';
+      artPane.innerHTML = '<div class="vault-empty">本机保险箱目前为空，只要你开始输入文字就会自动建立本地草稿副本。</div>';
     } else {
       artPane.innerHTML = `<div class="vault-list">${entries
         .map((e, idx) => {
           const art = e.article;
           const plain = stripHtml(art.contentHtml || '');
           const words = countWords(art.contentHtml || '');
+          const stLabel = art.status === 'published' ? '已发布文章' : art.status === 'archived' ? '已归档' : '草稿';
           return `
             <div class="vault-item ${e.dirty ? 'is-dirty' : ''}">
               <div class="vault-item-head">
@@ -3912,7 +3999,7 @@ function bindEvents() {
               <div class="vault-item-meta">
                 <span>保存于 ${formatExactTime(e.savedAt)}</span>
                 <span>约 ${words} 字</span>
-                <span>${art.status === 'published' ? '已发布文章' : '草稿'}</span>
+                <span>${stLabel}</span>
               </div>
               <div class="vault-item-excerpt">${escapeHtml(plain.slice(0, 140) || '（仅有标题或图片）')}</div>
               <div class="vault-item-actions">
@@ -4015,16 +4102,120 @@ function bindEvents() {
         });
       });
     }
+
+    // 云端回收站：所有删除的文章都在这里安全保留，随时可恢复为草稿或直接转入归档
+    if (trashPane) {
+      if (!trashArticles.length) {
+        trashPane.innerHTML = '<div class="vault-empty">回收站是空的。以后误删的任何文章都会先保存在这里，随时可以一键恢复。</div>';
+      } else {
+        trashPane.innerHTML = `<div class="vault-list">${trashArticles
+          .map((item, idx) => {
+            const plain = stripHtml(item.contentHtml || '');
+            const words = countWords(item.contentHtml || '');
+            const prevLabel =
+              item.previousStatus === 'published'
+                ? '原已发布'
+                : item.previousStatus === 'archived'
+                  ? '原已归档'
+                  : '原草稿';
+            return `
+              <div class="vault-item is-trashed">
+                <div class="vault-item-head">
+                  <span class="vault-item-title">${escapeHtml(item.title || '无标题草稿')}</span>
+                  <span class="pill pill-gray" style="font-size:11px;">删除于 ${formatExactTime(item.deletedAt)} · ${prevLabel}</span>
+                </div>
+                <div class="vault-item-meta">
+                  <span>约 ${words} 字</span>
+                  <span>上次编辑 ${formatRelativeDate(item.updatedAt)}</span>
+                </div>
+                <div class="vault-item-excerpt">${escapeHtml(plain.slice(0, 140) || '（仅有标题或图片）')}</div>
+                <div class="vault-item-actions">
+                  <button type="button" class="btn btn-primary btn-sm" data-trash-restore-draft="${idx}">恢复为草稿</button>
+                  <button type="button" class="btn btn-sm" data-trash-restore-archive="${idx}">恢复到归档</button>
+                  <button type="button" class="btn btn-sm" data-trash-download="${idx}">下载 .md</button>
+                  <button type="button" class="btn btn-sm btn-danger" data-trash-purge="${idx}">彻底删除</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}</div>`;
+
+        const handleTrashRestore = async (idx, targetStatus) => {
+          const item = trashArticles[idx];
+          if (!item?.id) return;
+          try {
+            const restored = await restoreTrashArticle(item.id, targetStatus);
+            trashArticles = trashArticles.filter((t) => t.id !== item.id);
+            const existingIdx = articles.findIndex((a) => a.id === restored.id);
+            if (existingIdx >= 0) articles[existingIdx] = restored;
+            else articles.unshift(restored);
+            loadArticleIntoEditor(restored, { syncUrl: true });
+            renderVaultModal();
+            $('vaultModal').hidden = true;
+            showToast(
+              targetStatus === 'archived'
+                ? `已将《${restored.title || '无标题'}》恢复到「归档」`
+                : `已将《${restored.title || '无标题'}》恢复为草稿并打开`,
+              'success',
+              2400
+            );
+          } catch (err) {
+            showToast(err.message || '恢复失败，请检查网络后重试', 'error');
+          }
+        };
+
+        trashPane.querySelectorAll('[data-trash-restore-draft]').forEach((btn) => {
+          btn.addEventListener('click', () => handleTrashRestore(Number(btn.dataset.trashRestoreDraft), 'draft'));
+        });
+        trashPane.querySelectorAll('[data-trash-restore-archive]').forEach((btn) => {
+          btn.addEventListener('click', () => handleTrashRestore(Number(btn.dataset.trashRestoreArchive), 'archived'));
+        });
+        trashPane.querySelectorAll('[data-trash-download]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = trashArticles[Number(btn.dataset.trashDownload)];
+            if (!item) return;
+            const md = htmlToMarkdown(item);
+            const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${(item.title || 'trash-backup').replace(/[\\/:*?"<>|]/g, '_')}.md`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+          });
+        });
+        trashPane.querySelectorAll('[data-trash-purge]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const item = trashArticles[Number(btn.dataset.trashPurge)];
+            if (!item?.id) return;
+            if (!confirm(`确定彻底永久删除《${item.title || '无标题草稿'}》吗？彻底删除后将无法再恢复。`)) return;
+            try {
+              await purgeTrashArticle(item.id);
+              trashArticles = trashArticles.filter((t) => t.id !== item.id);
+              renderVaultModal();
+              showToast('已从回收站彻底删除', 'info', 1800);
+            } catch (err) {
+              showToast(err.message || '彻底删除失败', 'error');
+            }
+          });
+        });
+      }
+    }
   };
 
-  const openVaultModal = (tab = 'articles') => {
+  const openVaultModal = async (tab = 'articles') => {
     $('moreActionsMenu').hidden = true;
     activeVaultTab = tab;
     $('vaultTabs').querySelectorAll('.vault-tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.vaultTab === activeVaultTab);
     });
+    trashArticles = getCachedTrashArticles();
     renderVaultModal();
     $('vaultModal').hidden = false;
+    // 后台同步云端最新回收站列表
+    try {
+      trashArticles = await fetchTrashArticles();
+      if (!$('vaultModal').hidden) renderVaultModal();
+    } catch {}
   };
 
   $('openVaultBtn')?.addEventListener('click', () => openVaultModal('articles'));
@@ -4032,11 +4223,29 @@ function bindEvents() {
   $('closeVaultModal')?.addEventListener('click', () => ($('vaultModal').hidden = true));
   $('doneVaultModalBtn')?.addEventListener('click', () => ($('vaultModal').hidden = true));
   $('vaultTabs')?.querySelectorAll('.vault-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       activeVaultTab = btn.dataset.vaultTab;
       $('vaultTabs').querySelectorAll('.vault-tab').forEach((b) => b.classList.toggle('active', b === btn));
       renderVaultModal();
+      if (activeVaultTab === 'trash') {
+        try {
+          trashArticles = await fetchTrashArticles();
+          renderVaultModal();
+        } catch {}
+      }
     });
+  });
+  $('vaultEmptyTrashBtn')?.addEventListener('click', async () => {
+    if (!trashArticles.length) return;
+    if (!confirm(`确定永久清空回收站里的全部 ${trashArticles.length} 篇文章吗？此操作无法撤销。`)) return;
+    try {
+      await emptyTrashArticles();
+      trashArticles = [];
+      renderVaultModal();
+      showToast('回收站已清空', 'info', 1800);
+    } catch (err) {
+      showToast(err.message || '清空回收站失败', 'error');
+    }
   });
   $('vaultSyncNowBtn')?.addEventListener('click', async () => {
     if (isDirty && hasAnyEditorContent()) {
@@ -4155,13 +4364,13 @@ async function loadStudioData() {
     if (targetId) {
       return list.find((a) => a.id === targetId) || null;
     }
-    // 若刚才正在写一篇未发布草稿（被记住在 ACTIVE_DRAFT_KEY），重开/刷新后自动续写，绝不跳空白页吓人
+    // 若刚才正在写一篇未发布草稿（被记住在 ACTIVE_DRAFT_KEY），重开/刷新后自动续写，绝不跳空白页吓人（已归档的不自动弹出）
     if (activeDraftId) {
-      const resumed = list.find((a) => a.id === activeDraftId && a.status !== 'published');
+      const resumed = list.find((a) => a.id === activeDraftId && a.status === 'draft');
       if (resumed) return resumed;
     }
     // 若保险箱里有尚未同步到云端的本地草稿，优先打开它以便立即确认和同步
-    const pendingDraft = list.find((a) => a._pendingSync && a.status !== 'published');
+    const pendingDraft = list.find((a) => a._pendingSync && a.status === 'draft');
     if (pendingDraft) return pendingDraft;
     return null;
   };
@@ -4265,11 +4474,13 @@ async function refreshStudioFromCloud({ manual = false } = {}) {
     }
   }
   if (manual) {
-    const draftCount = articles.filter((a) => a.status !== 'published').length;
+    const draftCount = articles.filter((a) => a.status === 'draft').length;
+    const archCount = articles.filter((a) => a.status === 'archived').length;
+    const extra = archCount ? `，${archCount} 篇归档` : '';
     showToast(
       updatedCurrent
-        ? `已刷新并更新当前文章（共 ${articles.length} 篇，含 ${draftCount} 篇草稿）`
-        : `已从云端刷新最新列表（共 ${articles.length} 篇，含 ${draftCount} 篇草稿）`,
+        ? `已刷新并更新当前文章（共 ${articles.length} 篇：${draftCount} 篇草稿${extra}）`
+        : `已从云端刷新最新列表（共 ${articles.length} 篇：${draftCount} 篇草稿${extra}）`,
       'success',
       2000
     );
