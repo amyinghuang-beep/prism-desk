@@ -45,12 +45,13 @@ import {
   formatDate,
   formatRelativeDate,
   stripHtml,
+  extractParagraphSummary,
   sanitizeArticleHtml,
   compressImageFile,
   compressImageToBlob,
   buildInlineStyledHtml,
   htmlToMarkdown,
-} from './themes.js?v=20261229j';
+} from './themes.js?v=20270101a';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 const TEXT_COLORS = [
@@ -580,7 +581,7 @@ function loadArticleIntoEditor(article, { syncUrl = true } = {}) {
   tagsInput.value = (article.tags || []).join(', ');
   originalCheck.checked = article.isOriginal !== false;
   summaryInput.value = article.summary || '';
-  $('summaryCounter').textContent = `${summaryInput.value.length}/140`;
+  $('summaryCounter').textContent = `${summaryInput.value.length}/240`;
   pinnedCheck.checked = Boolean(article.pinned);
   commentsCheck.checked = article.allowComments !== false;
 
@@ -2948,16 +2949,16 @@ function bindEvents() {
   });
 
   summaryInput.addEventListener('input', () => {
-    $('summaryCounter').textContent = `${summaryInput.value.length}/140`;
+    $('summaryCounter').textContent = `${summaryInput.value.length}/240`;
     markDirty();
   });
 
   $('extractSummaryBtn').addEventListener('click', () => {
-    const plain = stripHtml(editorCanvas.innerHTML).slice(0, 120);
+    const plain = extractParagraphSummary(editorCanvas.innerHTML, 200);
     summaryInput.value = plain;
-    $('summaryCounter').textContent = `${summaryInput.value.length}/140`;
+    $('summaryCounter').textContent = `${summaryInput.value.length}/240`;
     markDirty();
-    showToast('已从正文自动提取摘要', 'success', 1500);
+    showToast('已从正文自动提取分段摘要', 'success', 1500);
   });
 
   // 封面管理（支持上传、拖入、直接 ⌘V 粘贴图片、粘贴网址/路径、以及直接拖动+缩放调整构图）

@@ -15,9 +15,11 @@ import {
   formatDate,
   formatRelativeDate,
   stripHtml,
+  extractParagraphSummary,
+  formatSummaryHtml,
   countWords,
   sanitizeArticleHtml,
-} from './themes.js?v=20261229f';
+} from './themes.js?v=20270101a';
 
 const $ = (id) => document.getElementById(id);
 
@@ -92,10 +94,10 @@ function getNoteById(id) {
 
 function getArticleSummaryText(art) {
   if (!art) return '';
-  const manual = String(art.summary || '').trim();
+  const manual = String(art.summary || '').replace(/\r\n?/g, '\n').trim();
   if (manual) return manual;
-  const plain = stripHtml(art.contentHtml || '').replace(/\s+/g, ' ').trim();
-  return plain ? plain.slice(0, 125) + (plain.length > 125 ? '…' : '') : '暂无正文摘要';
+  const plain = extractParagraphSummary(art.contentHtml || '', 160);
+  return plain || '暂无正文摘要';
 }
 
 function pushUndoSnapshot() {
@@ -281,7 +283,7 @@ function renderLibrary() {
               <button type="button" class="lib-add-btn" data-place-kind="article" data-place-id="${escapeHtml(a.id)}">${onBoard ? '定位' : '+ 放入'}</button>
             </div>
             <div class="lib-card-title">${escapeHtml(a.title || '无标题文章')}</div>
-            <div class="lib-card-summary">${escapeHtml(summary)}</div>
+            <div class="lib-card-summary">${formatSummaryHtml(summary)}</div>
             <div class="lib-card-foot">
               <span>${formatDate(a.publishedAt || a.updatedAt)}</span>
               <span>${countWords(a.contentHtml)} 字</span>
@@ -308,7 +310,7 @@ function renderLibrary() {
               <span class="wb-node-type is-note">${n.tag ? `# ${escapeHtml(n.tag)}` : '碎念'}</span>
               <button type="button" class="lib-add-btn" data-place-kind="note" data-place-id="${escapeHtml(n.id)}">${onBoard ? '定位' : '+ 放入'}</button>
             </div>
-            <div class="lib-card-summary" style="-webkit-line-clamp:3;color:var(--text-primary);">${escapeHtml(n.content)}</div>
+            <div class="lib-card-summary" style="-webkit-line-clamp:3;color:var(--text-primary);">${formatSummaryHtml(n.content)}</div>
             <div class="lib-card-foot">
               <span>${formatRelativeDate(n.createdAt)}</span>
             </div>
@@ -604,7 +606,7 @@ function renderNodes() {
                   <button type="button" class="wb-mini-btn" data-remove-node="${escapeHtml(node.id)}" title="移出白板">✕</button>
                 </div>
               </div>
-              <p class="wb-node-summary" style="color:var(--text-primary);-webkit-line-clamp:6;">${escapeHtml(content)}</p>
+              <div class="wb-node-summary is-note-body">${formatSummaryHtml(content)}</div>
               <div class="wb-node-foot">
                 <span>${note ? formatRelativeDate(note.createdAt) : ''}</span>
                 <span>碎念卡片</span>
@@ -625,6 +627,8 @@ function renderNodes() {
       const summary = art ? getArticleSummaryText(art) : '点击右上角 × 可移出白板';
       const tags = (art?.tags || []).slice(0, 2);
       const isPub = art?.status === 'published';
+      const isArchived = art?.status === 'archived';
+      const statusBadgeText = isPub ? '长文' : isArchived ? '归档' : '草稿';
       const collapsed = Boolean(node.collapsed);
       return `
         <article class="wb-node wb-tint-${escapeHtml(tint)} ${selected ? 'is-selected' : ''} ${collapsed ? 'is-collapsed' : ''}"
@@ -634,7 +638,7 @@ function renderNodes() {
           <div class="wb-node-inner">
             <div class="wb-node-meta-top">
               <div class="wb-node-badges">
-                <span class="wb-node-type ${isPub ? '' : 'is-draft'}">${isPub ? '长文' : '草稿'}</span>
+                <span class="wb-node-type ${isPub ? '' : 'is-draft'}">${statusBadgeText}</span>
                 ${tags.map((t) => `<span class="wb-node-tag">#${escapeHtml(t)}</span>`).join('')}
               </div>
               <div class="wb-node-quick">
@@ -649,7 +653,7 @@ function renderNodes() {
                 ${collapsed ? '▸ 展开' : '▾ 收起'}
               </button>
             </div>
-            <p class="wb-node-summary">${escapeHtml(summary)}</p>
+            <div class="wb-node-summary">${formatSummaryHtml(summary)}</div>
             <div class="wb-node-foot">
               <span>${art ? formatDate(art.publishedAt || art.updatedAt) : ''}</span>
               <span>${art ? `${countWords(art.contentHtml)} 字 · 双击快览` : ''}</span>

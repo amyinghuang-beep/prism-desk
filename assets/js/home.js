@@ -21,7 +21,9 @@ import {
   countWords,
   estimateReadMinutes,
   stripHtml,
-} from './themes.js?v=20261229f';
+  extractParagraphSummary,
+  formatSummaryHtml,
+} from './themes.js?v=20270101a';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 let allArticles = [];
@@ -146,7 +148,7 @@ function renderArticles() {
   const featuredCoverStyle = buildCoverImgStyle(featured);
   const featuredWords = countWords(featured.contentHtml);
   const featuredMins = estimateReadMinutes(featuredWords);
-  const featuredSummary = featured.summary || stripHtml(featured.contentHtml).slice(0, 110);
+  const featuredSummary = featured.summary || extractParagraphSummary(featured.contentHtml, 140);
 
   featuredSlot.innerHTML = `
     <a class="featured-card" href="${getArticleUrl(featured.id)}">
@@ -160,7 +162,7 @@ function renderArticles() {
           ${(featured.tags || []).slice(0, 3).map((t) => `<span class="pill pill-gray"># ${escapeHtml(t)}</span>`).join('')}
         </div>
         <h2 class="featured-title">${escapeHtml(featured.title || '未命名文章')}</h2>
-        <p class="featured-summary">${escapeHtml(featuredSummary)}</p>
+        <div class="featured-summary">${formatSummaryHtml(featuredSummary)}</div>
         <div class="meta-line">
           <div class="meta-group">
             <span>${escapeHtml(featured.author || siteSettings.authorName)}</span>
@@ -186,7 +188,7 @@ function renderArticles() {
       ${rest
         .map((art) => {
           const cover = resolveCoverUrl(art, siteSettings.siteName, 'thumb');
-          const summary = art.summary || stripHtml(art.contentHtml).slice(0, 95);
+          const summary = art.summary || extractParagraphSummary(art.contentHtml, 110);
           const mins = estimateReadMinutes(countWords(art.contentHtml));
           return `
             <a class="feed-item" href="${getArticleUrl(art.id)}">
@@ -196,7 +198,7 @@ function renderArticles() {
                   ${(art.tags || []).slice(0, 2).map((t) => `<span class="pill pill-gray"># ${escapeHtml(t)}</span>`).join('')}
                 </div>
                 <h3 class="feed-title">${escapeHtml(art.title || '未命名文章')}</h3>
-                <p class="feed-summary">${escapeHtml(summary)}</p>
+                <div class="feed-summary">${formatSummaryHtml(summary)}</div>
                 <div class="meta-line">
                   <div class="meta-group">
                     <span>${formatDate(art.publishedAt || art.updatedAt)}</span>

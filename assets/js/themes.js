@@ -124,6 +124,48 @@ export function normalizeMediaUrl(url = '') {
 }
 
 /**
+ * 从文章 HTML 提取保留段落换行的纯文本摘要
+ */
+export function extractParagraphSummary(html = '', maxChars = 140) {
+  if (!html) return '';
+  const withBreaks = String(html)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|blockquote|tr)>/gi, '\n');
+  const tmp = document.createElement('div');
+  tmp.innerHTML = withBreaks;
+  const raw = (tmp.textContent || tmp.innerText || '').replace(/\r\n?/g, '\n');
+  const lines = raw
+    .split('\n')
+    .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean);
+  const joined = lines.join('\n');
+  if (joined.length <= maxChars) return joined;
+  return `${joined.slice(0, maxChars).trimEnd()}…`;
+}
+
+/**
+ * 将带换行的摘要安全渲染为清晰的分段 HTML（用于首页与白板画布）
+ */
+export function formatSummaryHtml(text = '') {
+  const normalized = String(text || '').replace(/\r\n?/g, '\n').trim();
+  if (!normalized) return '';
+  const rawLines = normalized.split('\n');
+  const parts = [];
+  let pendingGap = false;
+  for (const rawLine of rawLines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (parts.length) pendingGap = true;
+      continue;
+    }
+    const cls = pendingGap ? 'summary-para has-gap' : 'summary-para';
+    parts.push(`<span class="${cls}">${escapeHtml(line)}</span>`);
+    pendingGap = false;
+  }
+  return parts.join('');
+}
+
+/**
  * 安全净化文章 HTML（去除 script/iframe/危险事件属性，保留排版标签与样式）
  */
 export function sanitizeArticleHtml(dirty = '') {

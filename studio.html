@@ -277,8 +277,8 @@
               <label class="form-label" style="margin:0;">文章摘要（展示在列表与分享卡片中）</label>
               <button type="button" class="btn btn-sm btn-ghost" id="extractSummaryBtn" style="height:24px;">自动提取</button>
             </div>
-            <textarea id="articleSummaryInput" class="form-textarea" maxlength="140" rows="4" placeholder="选填，如不填写会自动摘取正文前 100 字…"></textarea>
-            <div class="form-hint" id="summaryCounter">0/140</div>
+            <textarea id="articleSummaryInput" class="form-textarea" maxlength="240" rows="5" placeholder="选填，支持回车分段换行（首页与白板画布均会按分段显示）；不填会自动摘取正文前段…"></textarea>
+            <div class="form-hint" id="summaryCounter">0/240</div>
           </div>
         </div>
 
@@ -514,6 +514,6 @@
     </div>
   </aside>
 
-  <script type="module" src="/assets/js/studio.js?v=20261231a"></script>
+  <script type="module" src="/assets/js/studio.js?v=20270101a"></script>
 </body>
 </html>

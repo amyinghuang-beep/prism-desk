@@ -463,10 +463,26 @@
   font-size: calc(14.5px * var(--font-scale, 1));
   line-height: 1.7;
   color: var(--text-secondary);
+  white-space: pre-line;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.featured-summary .summary-para,
+.feed-summary .summary-para {
+  display: block;
+}
+
+.featured-summary .summary-para + .summary-para,
+.feed-summary .summary-para + .summary-para {
+  margin-top: 4px;
+}
+
+.featured-summary .summary-para.has-gap,
+.feed-summary .summary-para.has-gap {
+  margin-top: 9px;
 }
 
 .meta-line {
@@ -536,8 +552,9 @@
   font-size: calc(14px * var(--font-scale, 1));
   color: var(--text-secondary);
   line-height: 1.65;
+  white-space: pre-line;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
