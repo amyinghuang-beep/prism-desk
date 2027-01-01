@@ -2235,24 +2235,21 @@ function normalizePastedContent(html, plainText) {
       .replace(/^[\t\u3000 ]+/, '')
       .replace(/[ \t]+$/, '');
 
-  // 1. 若是三棱镜内部专属卡片、表格或照片结构，保留该结构
-  if (html && /wx-(?:formula-card|poem-block|protocol-card|callout|section-badge|figure|img-row|table-wrap|table)/.test(html)) {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const internalCard = doc.body.querySelector('.wx-formula-card, .wx-poem-block, .wx-protocol-card, .wx-callout, .wx-section-badge, .wx-img-row, figure.wx-figure, .wx-table-wrap');
-    if (internalCard) {
-      return { html: sanitizeArticleHtml(internalCard.outerHTML), inline: false, isInternalCard: true };
-    }
-  }
+  // 1. 若粘贴的 HTML 包含三棱镜内部结构（照片、卡片、表格）或外部 <table> / <img>，
+  //    按原始文档顺序完整保留图文混排，绝不丢弃图片前后的任何文字段落！
+  const INTERNAL_SELECTOR = '.wx-formula-card, .wx-poem-block, .wx-protocol-card, .wx-callout, .wx-section-badge, .wx-img-row, figure.wx-figure, .wx-table-wrap';
+  const hasInternalBlock = Boolean(html && /wx-(?:formula-card|poem-block|protocol-card|callout|section-badge|figure|img-row|table-wrap|table)/.test(html));
+  const hasRichStructure = Boolean(html && (hasInternalBlock || /<(?:table|img)[\s>]/i.test(html)));
 
-  // 2. 若外部粘贴的 HTML 包含 <table>（如 Excel / Notion / 飞书 / Word / ChatGPT / 网页表格），
-  //    保留干净的三棱镜表格，其余文字段落彻底去格式转为默认 <p>！
-  if (html && /<table[\s>]/i.test(html)) {
+  if (hasRichStructure) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
-    doc.querySelectorAll('script, style').forEach((n) => n.remove());
+    doc.querySelectorAll('script, style, meta, link').forEach((n) => n.remove());
 
     const chunks = [];
+    let hasTable = false;
+    let hasBlocks = false;
+
     const flushTextBlock = (raw) => {
       const lines = String(raw || '')
         .replace(/\r\n?/g, '\n')
@@ -2262,34 +2259,79 @@ function normalizePastedContent(html, plainText) {
       lines.forEach((l) => chunks.push(`<p>${escapeHtml(l)}</p>`));
     };
 
-    const walkForTables = (parent) => {
+    const isSafeImgSrc = (src) =>
+      /^(?:https?:\/\/|\/api\/media|\/icons\/|data:image\/|blob:)/i.test(String(src || '').trim());
+
+    const buildExternalImgHtml = (imgEl) => {
+      const rawSrc = (imgEl.getAttribute('src') || imgEl.getAttribute('data-src') || '').trim();
+      if (!isSafeImgSrc(rawSrc)) return '';
+      const alt = imgEl.getAttribute('alt') || '';
+      return `<figure class="wx-figure" data-width="100"><img src="${escapeHtml(rawSrc)}" alt="${escapeHtml(alt)}" /></figure>`;
+    };
+
+    const walkMixed = (parent) => {
       let textBuf = '';
       const flushBuf = () => {
         if (textBuf.trim()) flushTextBlock(textBuf);
         textBuf = '';
       };
+
       Array.from(parent.childNodes).forEach((node) => {
         if (node.nodeType === Node.TEXT_NODE) {
           textBuf += node.textContent;
           return;
         }
         if (node.nodeType !== Node.ELEMENT_NODE) return;
+
         const tag = node.tagName.toLowerCase();
+
+        // 保留三棱镜内部完整卡片、照片或表格块
+        if (node.matches && node.matches(INTERNAL_SELECTOR)) {
+          flushBuf();
+          const cleanedBlock = sanitizeArticleHtml(node.outerHTML);
+          if (cleanedBlock) {
+            chunks.push(cleanedBlock);
+            hasBlocks = true;
+            if (node.matches('.wx-table-wrap') || node.querySelector('table')) hasTable = true;
+          }
+          return;
+        }
+
+        // 外部 <table> 转为干净的三棱镜表格
         if (tag === 'table') {
           flushBuf();
           const tHtml = buildCleanTableHtml(node);
-          if (tHtml) chunks.push(tHtml);
+          if (tHtml) {
+            chunks.push(tHtml);
+            hasTable = true;
+            hasBlocks = true;
+          }
           return;
         }
-        if (node.querySelector && node.querySelector('table')) {
+
+        // 外部 <img> 转为标准三棱镜 figure
+        if (tag === 'img') {
           flushBuf();
-          walkForTables(node);
+          const imgHtml = buildExternalImgHtml(node);
+          if (imgHtml) {
+            chunks.push(imgHtml);
+            hasBlocks = true;
+          }
           return;
         }
+
+        // 若容器内包含内部块、表格或图片，递归拆解以保持“图+文”精确交错顺序
+        if (node.querySelector && node.querySelector(`${INTERNAL_SELECTOR}, table, img`)) {
+          flushBuf();
+          walkMixed(node);
+          return;
+        }
+
         if (tag === 'br') {
           textBuf += '\n';
           return;
         }
+
         const clone = node.cloneNode(true);
         clone.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
         clone.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote').forEach((b) => {
@@ -2297,12 +2339,19 @@ function normalizePastedContent(html, plainText) {
         });
         textBuf += `\n${clone.textContent || ''}\n`;
       });
+
       flushBuf();
     };
 
-    walkForTables(doc.body);
+    walkMixed(doc.body);
+
     if (chunks.length) {
-      return { html: `${chunks.join('')}<p><br></p>`, inline: false, hasTable: true };
+      return {
+        html: hasBlocks ? `${chunks.join('')}<p><br></p>` : chunks.join(''),
+        inline: false,
+        hasTable,
+        hasBlocks,
+      };
     }
   }
 
@@ -3751,30 +3800,37 @@ function bindEvents() {
     });
   });
 
-  // 粘贴处理：纯图片 0ms 瞬时上屏（跳过慢速剪贴板 HTML 转换）；文字/网页内容自动清洗格式
+  // 粘贴处理：纯图片 0ms 瞬时上屏；图文混排同时完整保留文字与图片（不再丢字或丢图）
   editorCanvas.addEventListener('paste', (e) => {
     const cd = e.clipboardData;
     if (!cd) return;
     const items = Array.from(cd.items || []);
     const imgItems = items.filter((it) => it.type.startsWith('image/'));
-
-    if (imgItems.length) {
-      const hasTextItem = items.some((it) => it.type === 'text/plain');
-      const plainFast = hasTextItem ? (cd.getData('text/plain') || '').trim() : '';
-      const isJustFilename = !plainFast || /^[^\n\r]{1,180}\.(png|jpe?g|webp|gif|heic|bmp|tiff?)$/i.test(plainFast);
-      if (isJustFilename) {
-        e.preventDefault();
-        saveSelection();
-        imgItems.forEach((it) => {
-          const f = it.getAsFile();
-          if (f) handleInsertImageFile(f);
-        });
-        return;
-      }
-    }
-
     const htmlData = cd.getData('text/html') || '';
     const textData = cd.getData('text/plain') || '';
+
+    const isFilenameOnly = (s) => {
+      const t = String(s || '').trim();
+      return !t || /^[^\n\r]{1,180}\.(png|jpe?g|webp|gif|heic|bmp|tiff?)$/i.test(t);
+    };
+
+    let htmlVisibleText = '';
+    if (htmlData) {
+      const tmpDoc = new DOMParser().parseFromString(htmlData, 'text/html');
+      tmpDoc.querySelectorAll('script, style').forEach((n) => n.remove());
+      htmlVisibleText = (tmpDoc.body.textContent || '').trim();
+    }
+
+    // 仅当剪贴板里确实只有图片（plain 和 html 都没有正文文字）时，才走纯图快捷通道
+    if (imgItems.length && isFilenameOnly(textData) && isFilenameOnly(htmlVisibleText)) {
+      e.preventDefault();
+      saveSelection();
+      imgItems.forEach((it) => {
+        const f = it.getAsFile();
+        if (f) handleInsertImageFile(f);
+      });
+      return;
+    }
 
     if (htmlData || textData) {
       e.preventDefault();
@@ -3795,8 +3851,8 @@ function bindEvents() {
 
         if (cleaned.inline && cleaned.text !== undefined) {
           document.execCommand('insertText', false, cleaned.text);
-        } else if (cleaned.hasTable) {
-          // 表格直接按顶层块插入 editorCanvas，彻底避开浏览器 execCommand('insertHTML') 吞掉或拆坏 <table> 的问题
+        } else if (cleaned.hasTable || cleaned.hasBlocks) {
+          // 含图片/卡片/表格的混排块直接按顶层节点插入 editorCanvas，彻底避开 execCommand('insertHTML') 吞字或拆坏结构
           const selNow = window.getSelection();
           let anchorBlock = null;
           if (selNow && selNow.rangeCount && editorCanvas.contains(selNow.anchorNode)) {
@@ -3851,6 +3907,16 @@ function bindEvents() {
             }
           });
         }
+
+        // 若剪贴板同时带了独立图片文件且 HTML 里未包含 <img>，补插图片，确保图文双全
+        if (imgItems.length && !/<img[\s>]/i.test(cleaned.html || '')) {
+          saveSelection();
+          imgItems.forEach((it) => {
+            const f = it.getAsFile();
+            if (f) handleInsertImageFile(f);
+          });
+        }
+
         saveSelection();
         syncToolbarFromSelection();
         markDirty();
