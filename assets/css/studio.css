@@ -1930,3 +1930,42 @@ body.studio-body {
   border-color: #e5d2c5;
   background: #fbf5ef;
 }
+
+
+/* ====== 引用/提示块纯 CSS 占位提示（粘贴/打字立刻消失，绝不残留文字） ====== */
+.wx-editor-canvas [data-placeholder].is-ph-empty {
+  position: relative;
+}
+
+.wx-editor-canvas [data-placeholder].is-ph-empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-tertiary);
+  opacity: 0.72;
+  pointer-events: none;
+  user-select: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.wx-editor-canvas .wx-section-badge[data-placeholder].is-ph-empty::before {
+  position: static;
+  color: rgba(253, 250, 244, 0.75);
+}
+
+/* ====== 左侧列表搜索命中相关文段摘录 ====== */
+.doc-item-hit-snippet {
+  margin: 5px 0 4px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(217, 56, 41, 0.055);
+  border-left: 2px solid #d93829;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

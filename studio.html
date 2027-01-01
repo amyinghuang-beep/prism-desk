@@ -12,9 +12,9 @@
   <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
-  <link rel="stylesheet" href="/assets/css/tokens.css?v=20261230a" />
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=20270101b" />
   <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228i" />
-  <link rel="stylesheet" href="/assets/css/studio.css?v=20261231a" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20270101b" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -514,6 +514,15 @@
     </div>
   </aside>
 
-  <script type="module" src="/assets/js/studio.js?v=20270101b"></script>
+  <!-- 搜索定位浮动跳转条（临时标红，绝不影响正文保存） -->
+  <div class="search-jump-bar" id="studioSearchJumpBar" hidden role="region" aria-label="查找定位">
+    <span class="search-jump-label" id="studioSearchJumpLabel"></span>
+    <span class="search-jump-count" id="studioSearchJumpCount">1/1</span>
+    <button type="button" class="search-jump-btn" id="studioSearchPrevBtn" title="上一处">↑</button>
+    <button type="button" class="search-jump-btn" id="studioSearchNextBtn" title="下一处">↓</button>
+    <button type="button" class="search-jump-btn" id="studioSearchClearBtn" title="清除标红">✕</button>
+  </div>
+
+  <script type="module" src="/assets/js/studio.js?v=20270101c"></script>
 </body>
 </html>

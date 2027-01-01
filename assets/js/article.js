@@ -23,7 +23,11 @@ import {
   sanitizeArticleHtml,
   stripHtml,
   normalizeMediaUrl,
-} from './themes.js?v=20261229f';
+  highlightKeywordHtml,
+  clearSearchHighlights,
+  highlightAndScrollInContainer,
+  focusSearchMark,
+} from './themes.js?v=20270101b';
 import { initFontZoom, getFontScale, setFontScale } from './font-zoom.js?v=20261229b';
 
 const FONT_SIZES = [
@@ -341,6 +345,57 @@ function renderArticle() {
       document.getElementById('lightbox').hidden = false;
     });
   });
+
+  // 查找跳转：若带 ?q=... 参数，自动将文中命中词标红并平滑滚动定位到目标文段
+  const urlParams = new URLSearchParams(window.location.search);
+  const searchQ = (urlParams.get('q') || '').trim();
+  const searchHitIdx = Number(urlParams.get('hit')) || 0;
+  if (searchQ) {
+    const titleEl = container.querySelector('.article-title');
+    if (titleEl) titleEl.innerHTML = highlightKeywordHtml(art.title || '未命名文章', searchQ);
+    let { marks, activeIndex } = highlightAndScrollInContainer(bodyEl, searchQ, {
+      hitIndex: searchHitIdx,
+      temporary: false,
+    });
+    const oldBar = document.getElementById('articleSearchJumpBar');
+    if (oldBar) oldBar.remove();
+    if (marks.length) {
+      const bar = document.createElement('div');
+      bar.className = 'search-jump-bar';
+      bar.id = 'articleSearchJumpBar';
+      bar.innerHTML = `
+        <span class="search-jump-label">「${escapeHtml(searchQ)}」</span>
+        <span class="search-jump-count" id="artJumpCount">${activeIndex + 1}/${marks.length}</span>
+        <button type="button" class="search-jump-btn" id="artJumpPrev" title="上一处">↑</button>
+        <button type="button" class="search-jump-btn" id="artJumpNext" title="下一处">↓</button>
+        <button type="button" class="search-jump-btn" id="artJumpClear" title="清除标红">✕</button>
+      `;
+      document.body.appendChild(bar);
+      const syncCount = () => {
+        const c = document.getElementById('artJumpCount');
+        if (c) c.textContent = `${activeIndex + 1}/${marks.length}`;
+      };
+      document.getElementById('artJumpPrev')?.addEventListener('click', () => {
+        activeIndex = focusSearchMark(marks, activeIndex - 1);
+        syncCount();
+      });
+      document.getElementById('artJumpNext')?.addEventListener('click', () => {
+        activeIndex = focusSearchMark(marks, activeIndex + 1);
+        syncCount();
+      });
+      document.getElementById('artJumpClear')?.addEventListener('click', () => {
+        clearSearchHighlights(bodyEl);
+        if (titleEl) titleEl.textContent = art.title || '未命名文章';
+        bar.remove();
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.delete('q');
+          u.searchParams.delete('hit');
+          window.history.replaceState({}, '', u);
+        } catch {}
+      });
+    }
+  }
 
   // 点赞
   const likeBtn = document.getElementById('likeBtn');

@@ -46,12 +46,17 @@ import {
   formatRelativeDate,
   stripHtml,
   extractParagraphSummary,
+  highlightKeywordHtml,
+  findMatchingSnippets,
+  clearSearchHighlights,
+  highlightAndScrollInContainer,
+  focusSearchMark,
   sanitizeArticleHtml,
   compressImageFile,
   compressImageToBlob,
   buildInlineStyledHtml,
   htmlToMarkdown,
-} from './themes.js?v=20270101a';
+} from './themes.js?v=20270101b';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 const TEXT_COLORS = [
@@ -106,6 +111,49 @@ let tempAvatarUrl = '';
 // 追踪后台静默上传中的图片，确保 0ms 瞬时上屏的同时，保存/发布前自动替换成永久云端 URL
 const pendingImageUploads = new Map();
 let pendingCoverUpload = null;
+// 编辑器搜索高亮定位状态（临时红标绝不写入保存的 HTML）
+let studioSearchMarks = [];
+let studioSearchActiveIdx = -1;
+let studioSearchActiveQuery = '';
+
+function clearStudioSearchHighlight() {
+  clearSearchHighlights(editorCanvas);
+  studioSearchMarks = [];
+  studioSearchActiveIdx = -1;
+  studioSearchActiveQuery = '';
+  const bar = $('studioSearchJumpBar');
+  if (bar) bar.hidden = true;
+}
+
+function updateStudioSearchJumpBar() {
+  const bar = $('studioSearchJumpBar');
+  if (!bar) return;
+  if (!studioSearchMarks.length || !studioSearchActiveQuery) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const lbl = $('studioSearchJumpLabel');
+  const cnt = $('studioSearchJumpCount');
+  if (lbl) lbl.textContent = `「${studioSearchActiveQuery}」`;
+  if (cnt) cnt.textContent = `${studioSearchActiveIdx + 1}/${studioSearchMarks.length}`;
+}
+
+function applyStudioSearchHighlight(query, hitIndex = 0) {
+  const q = String(query || '').trim();
+  if (!q) {
+    clearStudioSearchHighlight();
+    return;
+  }
+  const { marks, activeIndex } = highlightAndScrollInContainer(editorCanvas, q, {
+    hitIndex,
+    temporary: true,
+  });
+  studioSearchMarks = marks;
+  studioSearchActiveIdx = activeIndex;
+  studioSearchActiveQuery = q;
+  updateStudioSearchJumpBar();
+}
 
 async function waitForPendingImageUploads() {
   const tasks = [...pendingImageUploads.values()];
@@ -233,7 +281,19 @@ function markDirty() {
   }, 800);
 }
 
+function syncBlockPlaceholders() {
+  editorCanvas.querySelectorAll('[data-placeholder]').forEach((el) => {
+    const hasText = Boolean(el.textContent.replace(/\u200B/g, '').trim()) || Boolean(el.querySelector('img, hr, table'));
+    el.classList.toggle('is-ph-empty', !hasText);
+    if (hasText) {
+      el.removeAttribute('data-placeholder');
+      el.classList.remove('wx-ph-block', 'is-ph-empty');
+    }
+  });
+}
+
 function updateEmptyPlaceholder() {
+  syncBlockPlaceholders();
   const empty = !editorCanvas.textContent.trim() && !editorCanvas.querySelector('img, hr');
   editorCanvas.classList.toggle('is-empty', empty);
 }
@@ -445,11 +505,13 @@ function flushCurrentArticleDetached() {
 
 function renderSidebarList() {
   updateSidebarDraftBadge();
-  const q = sidebarSearch.trim().toLowerCase();
+  const rawQ = sidebarSearch.trim();
+  const q = rawQ.toLowerCase();
   const filtered = articles.filter((a) => {
     if (sidebarFilter !== 'all' && a.status !== sidebarFilter) return false;
     if (!q) return true;
-    return `${a.title || ''} ${a.collection || ''} ${(a.tags || []).join(' ')}`.toLowerCase().includes(q);
+    const hay = `${a.title || ''} ${a.summary || ''} ${a.collection || ''} ${(a.tags || []).join(' ')} ${stripHtml(a.contentHtml || '')}`.toLowerCase();
+    return hay.includes(q);
   });
 
   const listEl = $('articleList');
@@ -466,9 +528,15 @@ function renderSidebarList() {
       const isPending = Boolean(a._pendingSync);
       const pillClass = isPub ? 'pill-green' : isArchived ? 'pill-archive' : 'pill-gray';
       const pillText = isPub ? '已发布' : isArchived ? '归档' : '草稿';
+      const titleHtml = rawQ ? highlightKeywordHtml(a.title || '无标题草稿', rawQ) : escapeHtml(a.title || '无标题草稿');
+      const hitSnippets = rawQ ? findMatchingSnippets(a, rawQ, 1) : [];
+      const snippetHtml = hitSnippets.length
+        ? `<div class="doc-item-hit-snippet">${hitSnippets[0].html}</div>`
+        : '';
       return `
-        <div class="doc-item ${active ? 'active' : ''}" data-doc-id="${escapeHtml(a.id)}">
-          <div class="doc-item-title">${escapeHtml(a.title || '无标题草稿')}</div>
+        <div class="doc-item ${active ? 'active' : ''}" data-doc-id="${escapeHtml(a.id)}" data-hit-idx="${hitSnippets[0]?.hitIndex ?? 0}">
+          <div class="doc-item-title">${titleHtml}</div>
+          ${snippetHtml}
           <div class="doc-item-meta">
             <span>
               <span class="pill ${pillClass}" style="padding:1px 6px;font-size:11px;">${pillText}</span>
@@ -489,7 +557,10 @@ function renderSidebarList() {
   listEl.querySelectorAll('.doc-item').forEach((item) => {
     item.addEventListener('click', () => {
       const targetDocId = item.dataset.docId;
+      const hitIdx = Number(item.dataset.hitIdx) || 0;
+      const activeQuery = sidebarSearch.trim();
       if (currentArticle && currentArticle.id === targetDocId) {
+        if (activeQuery) applyStudioSearchHighlight(activeQuery, hitIdx);
         if (window.innerWidth <= 960) {
           $('studioSidebar').classList.add('collapsed');
           const bd = $('sidebarBackdrop');
@@ -499,7 +570,12 @@ function renderSidebarList() {
       }
       flushCurrentArticleDetached();
       const found = articles.find((x) => x.id === targetDocId);
-      if (found) loadArticleIntoEditor(found);
+      if (found) {
+        loadArticleIntoEditor(found);
+        if (activeQuery) {
+          requestAnimationFrame(() => applyStudioSearchHighlight(activeQuery, hitIdx));
+        }
+      }
       if (window.innerWidth <= 960) {
         $('studioSidebar').classList.add('collapsed');
         const bd = $('sidebarBackdrop');
@@ -564,11 +640,12 @@ function renderSidebarList() {
 }
 
 function loadArticleIntoEditor(article, { syncUrl = true } = {}) {
-  // 关键：切换文章第一时间清除旧定时器并递增会话代数，彻底隔离任何在途保存回调
+  // 关键：切换文章第一时间清除旧定时器与搜索高亮并递增会话代数，彻底隔离任何在途保存回调
   if (autosaveTimer) {
     clearTimeout(autosaveTimer);
     autosaveTimer = null;
   }
+  clearStudioSearchHighlight();
   editorSessionGen += 1;
   editSeq = 0;
 
@@ -649,8 +726,17 @@ function createFreshDraft({ focus = true, clearActive = false } = {}) {
 function getCleanEditorHtml() {
   const clone = editorCanvas.cloneNode(true);
   clone.querySelectorAll('.wx-img-resize-handle, .wx-img-size-badge, .wx-img-upload-pill').forEach((el) => el.remove());
-  clone.querySelectorAll('.is-img-selected').forEach((el) => el.classList.remove('is-img-selected'));
-  clone.querySelectorAll('.is-img-uploading').forEach((el) => el.classList.remove('is-img-uploading'));
+  clone.querySelectorAll('.is-img-selected, .is-img-uploading, .is-search-target-block, .wx-ph-block, .is-ph-empty').forEach((el) => {
+    el.classList.remove('is-img-selected', 'is-img-uploading', 'is-search-target-block', 'wx-ph-block', 'is-ph-empty');
+  });
+  clone.querySelectorAll('[data-placeholder]').forEach((el) => el.removeAttribute('data-placeholder'));
+  // 剥离所有临时搜索标红节点，确保绝不污染保存的正文 HTML
+  clone.querySelectorAll('mark[data-search-temp="1"], mark.search-hit-mark').forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+    mark.remove();
+  });
   clone.querySelectorAll('img[data-cloud-src]').forEach((img) => {
     const cloudSrc = img.getAttribute('data-cloud-src');
     if (cloudSrc) img.setAttribute('src', cloudSrc);
@@ -1649,35 +1735,90 @@ function execEditorAction(action) {
     }
     case 'blockquote': {
       const selText = window.getSelection()?.toString()?.trim();
-      insertHtmlAtCaret(`<blockquote><p>${escapeHtml(selText || '在这里输入引用内容或金句…')}</p></blockquote><p><br></p>`);
+      if (selText) {
+        insertHtmlAtCaret(`<blockquote><p>${escapeHtml(selText)}</p></blockquote><p><br></p>`);
+      } else {
+        const uid = `ph-${Date.now()}`;
+        insertHtmlAtCaret(`<blockquote><p id="${uid}" class="wx-ph-block is-ph-empty" data-placeholder="在这里输入引用内容或金句…"><br></p></blockquote><p><br></p>`);
+        const phEl = document.getElementById(uid);
+        if (phEl) {
+          phEl.removeAttribute('id');
+          const r = document.createRange();
+          r.setStart(phEl, 0);
+          r.collapse(true);
+          const s = window.getSelection();
+          s.removeAllRanges();
+          s.addRange(r);
+          saveSelection();
+        }
+      }
       return;
     }
     case 'formula':
       insertHtmlAtCaret(
-        `<div class="wx-formula-card"><div class="wx-formula-label">认知公式 · FORMULA</div><div class="wx-formula-expr">结果 = 清晰度 × 杠杆 ÷ 噪音</div></div><p><br></p>`
+        `<div class="wx-formula-card"><div class="wx-formula-label">认知公式 · FORMULA</div><div class="wx-formula-expr wx-ph-block is-ph-empty" data-placeholder="结果 = 清晰度 × 杠杆 ÷ 噪音"><br></div></div><p><br></p>`
       );
       return;
     case 'poem':
       insertHtmlAtCaret(
-        `<div class="wx-poem-block"><p>不追风起处，</p><p>只立潮未生；</p><p>落子无声时，</p><p>山河已分明。</p></div><p><br></p>`
+        `<div class="wx-poem-block"><p class="wx-ph-block is-ph-empty" data-placeholder="在这里输入诗行…"><br></p></div><p><br></p>`
       );
       return;
     case 'protocol':
       insertHtmlAtCaret(
-        `<div class="wx-protocol-card"><div class="wx-protocol-title">执行协议 · PROTOCOL</div><ol><li>触发条件：当……发生时立即启动</li><li>标准动作：在 15 分钟内完成最小闭环</li><li>验收格式：记录输出并归档复盘</li></ol></div><p><br></p>`
+        `<div class="wx-protocol-card"><div class="wx-protocol-title">执行协议 · PROTOCOL</div><ol><li>触发条件：</li><li>标准动作：</li><li>验收格式：</li></ol></div><p><br></p>`
       );
       return;
-    case 'callout':
+    case 'callout': {
+      const uid = `ph-${Date.now()}`;
       insertHtmlAtCaret(
-        `<div class="wx-callout"><div class="wx-callout-title">重点提示</div><p>在这里补充要点、背景说明或行动清单…</p></div><p><br></p>`
+        `<div class="wx-callout"><div class="wx-callout-title">重点提示</div><p id="${uid}" class="wx-ph-block is-ph-empty" data-placeholder="在这里补充要点、背景说明或行动清单…"><br></p></div><p><br></p>`
       );
+      const phEl = document.getElementById(uid);
+      if (phEl) {
+        phEl.removeAttribute('id');
+        const r = document.createRange();
+        r.setStart(phEl, 0);
+        r.collapse(true);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        saveSelection();
+      }
       return;
-    case 'badge':
-      insertHtmlAtCaret(`<div class="wx-section-badge">01 · 在这里输入小节标题</div><p><br></p>`);
+    }
+    case 'badge': {
+      const uid = `ph-${Date.now()}`;
+      insertHtmlAtCaret(`<div id="${uid}" class="wx-section-badge wx-ph-block is-ph-empty" data-placeholder="01 · 在这里输入小节标题"><br></div><p><br></p>`);
+      const phEl = document.getElementById(uid);
+      if (phEl) {
+        phEl.removeAttribute('id');
+        const r = document.createRange();
+        r.setStart(phEl, 0);
+        r.collapse(true);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        saveSelection();
+      }
       return;
-    case 'codeblock':
-      insertHtmlAtCaret(`<pre><code>// 在这里输入代码或结构化文本</code></pre><p><br></p>`);
+    }
+    case 'codeblock': {
+      const uid = `ph-${Date.now()}`;
+      insertHtmlAtCaret(`<pre><code id="${uid}" class="wx-ph-block is-ph-empty" data-placeholder="// 在这里输入代码或结构化文本"><br></code></pre><p><br></p>`);
+      const phEl = document.getElementById(uid);
+      if (phEl) {
+        phEl.removeAttribute('id');
+        const r = document.createRange();
+        r.setStart(phEl, 0);
+        r.collapse(true);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        saveSelection();
+      }
       return;
+    }
     case 'hr':
       insertHtmlAtCaret(`<hr /><p><br></p>`);
       return;
@@ -2964,7 +3105,21 @@ function bindEvents() {
   $('sidebarSearch').addEventListener('input', (e) => {
     sidebarSearch = e.target.value;
     renderSidebarList();
+    if (!sidebarSearch.trim()) clearStudioSearchHighlight();
   });
+
+  // 编辑器搜索定位浮动跳转条
+  $('studioSearchPrevBtn')?.addEventListener('click', () => {
+    if (!studioSearchMarks.length) return;
+    studioSearchActiveIdx = focusSearchMark(studioSearchMarks, studioSearchActiveIdx - 1);
+    updateStudioSearchJumpBar();
+  });
+  $('studioSearchNextBtn')?.addEventListener('click', () => {
+    if (!studioSearchMarks.length) return;
+    studioSearchActiveIdx = focusSearchMark(studioSearchMarks, studioSearchActiveIdx + 1);
+    updateStudioSearchJumpBar();
+  });
+  $('studioSearchClearBtn')?.addEventListener('click', clearStudioSearchHighlight);
 
   $('sidebarFilters').querySelectorAll('.filter-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3836,6 +3991,27 @@ function bindEvents() {
       e.preventDefault();
       const cleaned = normalizePastedContent(htmlData, textData);
       if (cleaned.html || cleaned.text) {
+        // 如果当前停在旧版引用/提示块里且只有默认占位文字（如「在这里输入引用内容或金句…」），粘贴时自动清除占位文字
+        const selCheck = window.getSelection();
+        if (selCheck && selCheck.rangeCount) {
+          const curNode = selCheck.anchorNode.nodeType === Node.ELEMENT_NODE
+            ? selCheck.anchorNode
+            : selCheck.anchorNode.parentElement;
+          const legacyBlock = curNode?.closest?.('blockquote p, .wx-callout p, .wx-section-badge, pre code');
+          if (legacyBlock) {
+            const legacyTxt = legacyBlock.textContent.trim();
+            if (
+              legacyTxt === '在这里输入引用内容或金句…' ||
+              legacyTxt === '在这里输入引用内容或金句...' ||
+              legacyTxt === '在这里补充要点、背景说明或行动清单…' ||
+              legacyTxt === '01 · 在这里输入小节标题' ||
+              legacyTxt === '// 在这里输入代码或结构化文本'
+            ) {
+              legacyBlock.textContent = '';
+            }
+          }
+        }
+
         // 如果当前停在任何缩进容器（<ul>/<ol>/<li>/<blockquote>/嵌套 <div>）里粘贴多段，或当前行是空的，先自动退出缩进到顶格！
         const sel = window.getSelection();
         if (sel && sel.rangeCount) {
@@ -4492,8 +4668,14 @@ async function loadStudioData() {
 
   if (targetId) {
     const found = articles.find((a) => a.id === targetId);
-    if (found) loadArticleIntoEditor(found);
-    else createFreshDraft();
+    if (found) {
+      loadArticleIntoEditor(found);
+      const urlQ = params.get('q');
+      const urlHit = Number(params.get('hit')) || 0;
+      if (urlQ) {
+        requestAnimationFrame(() => applyStudioSearchHighlight(urlQ, urlHit));
+      }
+    } else createFreshDraft();
   } else {
     const resumed = pickInitialArticle(articles);
     if (resumed) {

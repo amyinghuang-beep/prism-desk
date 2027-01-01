@@ -17,9 +17,12 @@ import {
   stripHtml,
   extractParagraphSummary,
   formatSummaryHtml,
+  highlightKeywordHtml,
+  findMatchingSnippets,
+  highlightAndScrollInContainer,
   countWords,
   sanitizeArticleHtml,
-} from './themes.js?v=20270101a';
+} from './themes.js?v=20270101b';
 
 const $ = (id) => document.getElementById(id);
 
@@ -272,18 +275,25 @@ function renderLibrary() {
       listEl.innerHTML = `<div class="library-empty">${q ? '没有匹配的长文' : '还没有文章，去写长文吧'}</div>`;
       return;
     }
+    const rawQ = libSearch.trim();
     listEl.innerHTML = items
       .map((a) => {
         const onBoard = placedArticleIds.has(a.id);
         const summary = getArticleSummaryText(a);
+        const hits = rawQ ? findMatchingSnippets(a, rawQ, 1) : [];
+        const titleHtml = rawQ ? highlightKeywordHtml(a.title || '无标题文章', rawQ) : escapeHtml(a.title || '无标题文章');
+        const bodyHtml = rawQ && hits.length
+          ? `<div class="doc-item-hit-snippet" style="margin-top:5px;">${hits[0].html}</div>`
+          : `<div class="lib-card-summary">${formatSummaryHtml(summary)}</div>`;
+        const badgeLabel = a.status === 'published' ? '长文' : a.status === 'archived' ? '归档' : '草稿';
         return `
           <div class="lib-card ${onBoard ? 'on-board' : ''}" draggable="true" data-lib-kind="article" data-lib-id="${escapeHtml(a.id)}">
             <div class="lib-card-top">
-              <span class="wb-node-type ${a.status === 'published' ? '' : 'is-draft'}">${a.status === 'published' ? '长文' : '草稿'}</span>
+              <span class="wb-node-type ${a.status === 'published' ? '' : 'is-draft'}">${badgeLabel}</span>
               <button type="button" class="lib-add-btn" data-place-kind="article" data-place-id="${escapeHtml(a.id)}">${onBoard ? '定位' : '+ 放入'}</button>
             </div>
-            <div class="lib-card-title">${escapeHtml(a.title || '无标题文章')}</div>
-            <div class="lib-card-summary">${formatSummaryHtml(summary)}</div>
+            <div class="lib-card-title">${titleHtml}</div>
+            ${bodyHtml}
             <div class="lib-card-foot">
               <span>${formatDate(a.publishedAt || a.updatedAt)}</span>
               <span>${countWords(a.contentHtml)} 字</span>

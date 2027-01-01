@@ -165,6 +165,200 @@ export function formatSummaryHtml(text = '') {
   return parts.join('');
 }
 
+function escapeRegExp(str = '') {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function getSearchTokens(query = '') {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const parts = q.split(/\s+/).filter(Boolean);
+  return parts.length > 1 ? [q, ...parts.filter((p) => p.length >= 1)] : [q];
+}
+
+/**
+ * 将文本中命中的搜索关键词标红高亮（安全转义 HTML）
+ */
+export function highlightKeywordHtml(text = '', query = '') {
+  const raw = String(text || '');
+  const tokens = getSearchTokens(query);
+  if (!tokens.length || !raw) return escapeHtml(raw);
+  const unique = [...new Set(tokens)].sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(${unique.map(escapeRegExp).join('|')})`, 'gi');
+  const parts = raw.split(re);
+  return parts
+    .map((part, idx) => (idx % 2 === 1 ? `<mark class="search-hit-mark">${escapeHtml(part)}</mark>` : escapeHtml(part)))
+    .join('');
+}
+
+/**
+ * 从文章正文/摘要中提取包含搜索词的相关文段（带前后语境与红色高亮 HTML）
+ */
+export function findMatchingSnippets(art, query = '', maxSnippets = 2) {
+  const q = String(query || '').trim();
+  if (!art || !q) return [];
+  const lowerTokens = getSearchTokens(q).map((t) => t.toLowerCase());
+  const matchAny = (str) => {
+    const low = str.toLowerCase();
+    return lowerTokens.some((t) => low.includes(t));
+  };
+  const firstMatchPos = (str) => {
+    const low = str.toLowerCase();
+    let best = -1;
+    for (const t of lowerTokens) {
+      const idx = low.indexOf(t);
+      if (idx >= 0 && (best < 0 || idx < best)) best = idx;
+    }
+    return best;
+  };
+  const cropAroundHit = (para, maxLen = 110) => {
+    if (para.length <= maxLen) return para;
+    const pos = firstMatchPos(para);
+    if (pos < 0) return `${para.slice(0, maxLen)}…`;
+    const start = Math.max(0, pos - 34);
+    const end = Math.min(para.length, start + maxLen);
+    return `${start > 0 ? '…' : ''}${para.slice(start, end)}${end < para.length ? '…' : ''}`;
+  };
+
+  // 按正文段落拆解，逐段查找命中并记录全局命中序号以便精准跳转
+  const withBreaks = String(art.contentHtml || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|blockquote|tr)>/gi, '\n');
+  const tmp = document.createElement('div');
+  tmp.innerHTML = withBreaks;
+  const rawLines = (tmp.textContent || tmp.innerText || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean);
+
+  const primaryRe = new RegExp(escapeRegExp(q), 'gi');
+  const results = [];
+  let runningHitIndex = 0;
+
+  for (const para of rawLines) {
+    const directMatches = para.match(primaryRe);
+    if (matchAny(para)) {
+      if (results.length < maxSnippets) {
+        const cropped = cropAroundHit(para, 118);
+        results.push({
+          text: cropped,
+          html: highlightKeywordHtml(cropped, q),
+          hitIndex: runningHitIndex,
+          source: 'body',
+        });
+      }
+      runningHitIndex += directMatches ? directMatches.length : 1;
+    }
+  }
+
+  if (!results.length && art.summary && matchAny(art.summary)) {
+    const cropped = cropAroundHit(String(art.summary).replace(/\s+/g, ' ').trim(), 118);
+    results.push({
+      text: cropped,
+      html: highlightKeywordHtml(cropped, q),
+      hitIndex: 0,
+      source: 'summary',
+    });
+  }
+
+  return results;
+}
+
+/**
+ * 清除容器内临时搜索高亮标记，完全还原纯文本节点
+ */
+export function clearSearchHighlights(container) {
+  if (!container) return;
+  container.querySelectorAll('.is-search-target-block').forEach((el) => el.classList.remove('is-search-target-block'));
+  const marks = Array.from(container.querySelectorAll('mark.search-hit-mark'));
+  marks.forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+    mark.remove();
+    parent.normalize();
+  });
+}
+
+/**
+ * 在文章容器内将所有命中词标红并自动滚动到目标文段
+ */
+export function highlightAndScrollInContainer(container, query = '', { hitIndex = 0, temporary = false } = {}) {
+  clearSearchHighlights(container);
+  const q = String(query || '').trim();
+  if (!container || !q) return { marks: [], activeIndex: -1 };
+
+  const tokens = getSearchTokens(q);
+  const unique = [...new Set(tokens)].sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(${unique.map(escapeRegExp).join('|')})`, 'gi');
+
+  const textNodes = [];
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (parent.closest('script, style, .wx-img-upload-pill, .wx-img-size-badge, .wx-img-resize-handle')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+
+  let cur;
+  while ((cur = walker.nextNode())) {
+    re.lastIndex = 0;
+    if (re.test(cur.nodeValue)) textNodes.push(cur);
+  }
+
+  const marks = [];
+  for (const node of textNodes) {
+    const val = node.nodeValue;
+    re.lastIndex = 0;
+    const parts = val.split(re);
+    if (parts.length <= 1) continue;
+    const frag = document.createDocumentFragment();
+    parts.forEach((part, idx) => {
+      if (!part) return;
+      if (idx % 2 === 1) {
+        const mark = document.createElement('mark');
+        mark.className = 'search-hit-mark';
+        if (temporary) mark.setAttribute('data-search-temp', '1');
+        mark.textContent = part;
+        frag.appendChild(mark);
+        marks.push(mark);
+      } else {
+        frag.appendChild(document.createTextNode(part));
+      }
+    });
+    node.parentNode?.replaceChild(frag, node);
+  }
+
+  if (!marks.length) return { marks: [], activeIndex: -1 };
+  const safeIdx = Math.min(marks.length - 1, Math.max(0, Number(hitIndex) || 0));
+  focusSearchMark(marks, safeIdx);
+  return { marks, activeIndex: safeIdx };
+}
+
+export function focusSearchMark(marks = [], index = 0) {
+  if (!marks.length) return -1;
+  const safeIdx = ((index % marks.length) + marks.length) % marks.length;
+  marks.forEach((m, i) => m.classList.toggle('is-active-hit', i === safeIdx));
+  const target = marks[safeIdx];
+  const block = target.closest('p, h1, h2, h3, h4, li, blockquote, pre, td, th, div');
+  if (block) {
+    block.classList.remove('is-search-target-block');
+    // 强制重排以重新触发脉动聚焦动画
+    void block.offsetWidth;
+    block.classList.add('is-search-target-block');
+  }
+  requestAnimationFrame(() => {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  });
+  return safeIdx;
+}
+
 /**
  * 安全净化文章 HTML（去除 script/iframe/危险事件属性，保留排版标签与样式）
  */

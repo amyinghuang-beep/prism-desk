@@ -23,7 +23,9 @@ import {
   stripHtml,
   extractParagraphSummary,
   formatSummaryHtml,
-} from './themes.js?v=20270101a';
+  highlightKeywordHtml,
+  findMatchingSnippets,
+} from './themes.js?v=20270101b';
 import { initFontZoom } from './font-zoom.js?v=20261229b';
 
 let allArticles = [];
@@ -143,15 +145,46 @@ function renderArticles() {
     return;
   }
 
+  const rawQ = searchQuery.trim();
+  const buildSearchArticleUrl = (artId, hitIdx = 0) => {
+    const base = getArticleUrl(artId);
+    if (!rawQ) return base;
+    const sep = base.includes('?') ? '&' : '?';
+    return `${base}${sep}q=${encodeURIComponent(rawQ)}${hitIdx > 0 ? `&hit=${hitIdx}` : ''}`;
+  };
+
+  const renderCardBodySummary = (art, fallbackSummary, maxSnippets = 2) => {
+    if (!rawQ) return `<div class="${maxSnippets > 1 ? 'featured-summary' : 'feed-summary'}">${formatSummaryHtml(fallbackSummary)}</div>`;
+    const hits = findMatchingSnippets(art, rawQ, maxSnippets);
+    if (!hits.length) {
+      return `<div class="${maxSnippets > 1 ? 'featured-summary' : 'feed-summary'}">${highlightKeywordHtml(fallbackSummary, rawQ)}</div>`;
+    }
+    return `
+      <div class="search-hit-snippets">
+        ${hits
+          .map(
+            (h) => `
+          <div class="search-hit-snippet" data-jump-url="${escapeHtml(buildSearchArticleUrl(art.id, h.hitIndex))}">
+            <span class="search-hit-badge">${h.source === 'summary' ? '命中摘要' : '相关文段'}</span>${h.html}
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    `;
+  };
+
   const [featured, ...rest] = list;
   const featuredCover = resolveCoverUrl(featured, siteSettings.siteName);
   const featuredCoverStyle = buildCoverImgStyle(featured);
   const featuredWords = countWords(featured.contentHtml);
   const featuredMins = estimateReadMinutes(featuredWords);
   const featuredSummary = featured.summary || extractParagraphSummary(featured.contentHtml, 140);
+  const featuredHits = rawQ ? findMatchingSnippets(featured, rawQ, 2) : [];
+  const featuredHref = buildSearchArticleUrl(featured.id, featuredHits[0]?.hitIndex || 0);
 
   featuredSlot.innerHTML = `
-    <a class="featured-card" href="${getArticleUrl(featured.id)}">
+    <a class="featured-card" href="${featuredHref}">
       <div class="featured-cover">
         <img src="${featuredCover}" alt="${escapeHtml(featured.title)}" loading="eager"${featuredCoverStyle ? ` style="${featuredCoverStyle}"` : ''} />
       </div>
@@ -159,10 +192,10 @@ function renderArticles() {
         <div class="article-badges">
           ${featured.pinned ? '<span class="pill pill-green">置顶头条</span>' : ''}
           ${featured.isOriginal ? '<span class="pill-original">原创</span>' : ''}
-          ${(featured.tags || []).slice(0, 3).map((t) => `<span class="pill pill-gray"># ${escapeHtml(t)}</span>`).join('')}
+          ${(featured.tags || []).slice(0, 3).map((t) => `<span class="pill pill-gray"># ${rawQ ? highlightKeywordHtml(t, rawQ) : escapeHtml(t)}</span>`).join('')}
         </div>
-        <h2 class="featured-title">${escapeHtml(featured.title || '未命名文章')}</h2>
-        <div class="featured-summary">${formatSummaryHtml(featuredSummary)}</div>
+        <h2 class="featured-title">${rawQ ? highlightKeywordHtml(featured.title || '未命名文章', rawQ) : escapeHtml(featured.title || '未命名文章')}</h2>
+        ${renderCardBodySummary(featured, featuredSummary, 2)}
         <div class="meta-line">
           <div class="meta-group">
             <span>${escapeHtml(featured.author || siteSettings.authorName)}</span>
@@ -180,43 +213,55 @@ function renderArticles() {
 
   if (!rest.length) {
     feedSlot.innerHTML = '';
-    return;
-  }
-
-  feedSlot.innerHTML = `
-    <div class="feed-list">
-      ${rest
-        .map((art) => {
-          const cover = resolveCoverUrl(art, siteSettings.siteName, 'thumb');
-          const summary = art.summary || extractParagraphSummary(art.contentHtml, 110);
-          const mins = estimateReadMinutes(countWords(art.contentHtml));
-          return `
-            <a class="feed-item" href="${getArticleUrl(art.id)}">
-              <div class="feed-content">
-                <div class="article-badges">
-                  ${art.isOriginal ? '<span class="pill-original">原创</span>' : ''}
-                  ${(art.tags || []).slice(0, 2).map((t) => `<span class="pill pill-gray"># ${escapeHtml(t)}</span>`).join('')}
-                </div>
-                <h3 class="feed-title">${escapeHtml(art.title || '未命名文章')}</h3>
-                <div class="feed-summary">${formatSummaryHtml(summary)}</div>
-                <div class="meta-line">
-                  <div class="meta-group">
-                    <span>${formatDate(art.publishedAt || art.updatedAt)}</span>
-                    <span>${mins} 分钟</span>
-                    <span>阅读 ${art.views || 0}</span>
-                    <span>赞 ${art.likes || 0}</span>
+  } else {
+    feedSlot.innerHTML = `
+      <div class="feed-list">
+        ${rest
+          .map((art) => {
+            const cover = resolveCoverUrl(art, siteSettings.siteName, 'thumb');
+            const summary = art.summary || extractParagraphSummary(art.contentHtml, 110);
+            const mins = estimateReadMinutes(countWords(art.contentHtml));
+            const hits = rawQ ? findMatchingSnippets(art, rawQ, 2) : [];
+            const artHref = buildSearchArticleUrl(art.id, hits[0]?.hitIndex || 0);
+            return `
+              <a class="feed-item" href="${artHref}">
+                <div class="feed-content">
+                  <div class="article-badges">
+                    ${art.isOriginal ? '<span class="pill-original">原创</span>' : ''}
+                    ${(art.tags || []).slice(0, 2).map((t) => `<span class="pill pill-gray"># ${rawQ ? highlightKeywordHtml(t, rawQ) : escapeHtml(t)}</span>`).join('')}
+                  </div>
+                  <h3 class="feed-title">${rawQ ? highlightKeywordHtml(art.title || '未命名文章', rawQ) : escapeHtml(art.title || '未命名文章')}</h3>
+                  ${renderCardBodySummary(art, summary, 2)}
+                  <div class="meta-line">
+                    <div class="meta-group">
+                      <span>${formatDate(art.publishedAt || art.updatedAt)}</span>
+                      <span>${mins} 分钟</span>
+                      <span>阅读 ${art.views || 0}</span>
+                      <span>赞 ${art.likes || 0}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="feed-thumb">
-                <img src="${cover}" alt="${escapeHtml(art.title)}" loading="lazy"${buildCoverImgStyle(art) ? ` style="${buildCoverImgStyle(art)}"` : ''} />
-              </div>
-            </a>
-          `;
-        })
-        .join('')}
-    </div>
-  `;
+                <div class="feed-thumb">
+                  <img src="${cover}" alt="${escapeHtml(art.title)}" loading="lazy"${buildCoverImgStyle(art) ? ` style="${buildCoverImgStyle(art)}"` : ''} />
+                </div>
+              </a>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  // 点击具体的相关文段，直接跳到该文段所在位置
+  [featuredSlot, feedSlot].forEach((slot) => {
+    slot.querySelectorAll('[data-jump-url]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.location.href = el.dataset.jumpUrl;
+      });
+    });
+  });
 }
 
 // ===== 右侧纵向「碎念 · Notes」展示竖栏（独立于长文） =====
@@ -249,7 +294,7 @@ function renderNotes() {
             ${n.pinned ? '<span class="pill pill-green" style="font-size:10.5px;padding:0 6px;">置顶</span>' : ''}
           </div>
         </div>
-        <div class="note-card-content">${escapeHtml(n.content)}</div>
+        <div class="note-card-content">${searchQuery.trim() ? highlightKeywordHtml(n.content, searchQuery.trim()) : escapeHtml(n.content)}</div>
       </article>
     `
     )
