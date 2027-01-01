@@ -14,7 +14,7 @@
   <link rel="manifest" href="/manifest.webmanifest?v=5" />
   <link rel="stylesheet" href="/assets/css/tokens.css?v=20270101b" />
   <link rel="stylesheet" href="/assets/css/article-themes.css?v=20261228i" />
-  <link rel="stylesheet" href="/assets/css/studio.css?v=20270101b" />
+  <link rel="stylesheet" href="/assets/css/studio.css?v=20270101d" />
 </head>
 <body class="studio-body">
   <!-- 顶部主导航栏 -->
@@ -29,9 +29,9 @@
         <span id="toggleSidebarLabel">文章列表</span>
         <span class="sidebar-draft-badge" id="sidebarDraftBadge" hidden></span>
       </button>
-      <a href="/" class="btn btn-ghost btn-sm" title="返回专栏首页" style="gap:7px;">
-        <img src="/icons/logo.svg" alt="三棱镜" style="width:20px;height:20px;border-radius:5px;" />
-        <span>三棱镜</span>
+      <a href="/" class="btn btn-ghost btn-sm studio-brand-link" title="返回专栏首页">
+        <img src="/icons/logo.svg" alt="三棱镜" style="width:20px;height:20px;border-radius:5px;flex-shrink:0;" />
+        <span class="studio-brand-text">三棱镜</span>
       </a>
       <button type="button" class="btn btn-ghost btn-sm refresh-sync-btn" id="studioRefreshBtn" title="从云端刷新最新文章与草稿" aria-label="刷新同步">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -54,7 +54,7 @@
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="btn btn-sm quick-note-btn" id="quickNoteToggleBtn" title="不离开当前文章，随时写一条小碎念 (Alt+N)">✦ 碎念</button>
+      <button type="button" class="btn btn-sm quick-note-btn" id="quickNoteToggleBtn" title="不离开当前文章，随时写一条小碎念 (Alt+N)">✦<span class="quick-note-label"> 碎念</span></button>
       <button type="button" class="btn btn-sm desktop-preview-btn" id="phonePreviewBtn">手机预览</button>
       <div class="dropdown-wrap">
         <button type="button" class="btn btn-sm" id="moreActionsBtn"><span class="desktop-more-label">导出 ▾</span><span class="mobile-more-label">···</span></button>
@@ -523,6 +523,6 @@
     <button type="button" class="search-jump-btn" id="studioSearchClearBtn" title="清除标红">✕</button>
   </div>
 
-  <script type="module" src="/assets/js/studio.js?v=20270101c"></script>
+  <script type="module" src="/assets/js/studio.js?v=20270101d"></script>
 </body>
 </html>

@@ -203,7 +203,8 @@ function updateSidebarDraftBadge() {
   const pendingCount = articles.filter((a) => a._pendingSync).length + getPendingSyncSummary().articles;
   if (draftCount > 0 || pendingCount > 0) {
     badge.hidden = false;
-    badge.textContent = pendingCount > 0 ? `${draftCount}草稿·待同步` : `${draftCount}草稿`;
+    const fullText = pendingCount > 0 ? `${draftCount}草稿·待同步` : `${draftCount}草稿`;
+    badge.innerHTML = `<span class="badge-full">${fullText}</span><span class="badge-compact">${draftCount}</span>`;
     badge.classList.toggle('has-pending', pendingCount > 0);
   } else {
     badge.hidden = true;

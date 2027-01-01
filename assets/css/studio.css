@@ -25,11 +25,22 @@ body.studio-body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-shrink: 0;
   font-size: 14px;
   line-height: 1.4;
+  position: relative;
   z-index: 40;
+  -webkit-font-smoothing: antialiased;
+}
+
+.studio-brand-link {
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.sidebar-draft-badge .badge-compact {
+  display: none;
 }
 
 .mobile-more-label {
@@ -44,14 +55,12 @@ body.studio-body {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.topbar-right {
   flex-shrink: 0;
 }
 
 .topbar-left {
   min-width: 0;
+  flex-shrink: 1;
 }
 
 .save-status {
@@ -1520,9 +1529,26 @@ body.studio-body {
 }
 
 /* 响应式 */
-@media (max-width: 1080px) {
+@media (max-width: 1220px) {
   .word-counter {
     display: none;
+  }
+  .sidebar-draft-badge .badge-full {
+    display: none;
+  }
+  .sidebar-draft-badge .badge-compact {
+    display: inline;
+  }
+  #toggleSidebarLabel,
+  .refresh-sync-btn .refresh-label {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1020px) {
+  .studio-brand-text,
+  .save-status {
+    display: none !important;
   }
 }
 
@@ -1536,7 +1562,7 @@ body.studio-body {
     box-shadow: var(--shadow-lg);
   }
   .save-status {
-    display: none;
+    display: none !important;
   }
   .cover-summary-grid {
     grid-template-columns: 1fr;
@@ -1549,22 +1575,52 @@ body.studio-body {
 /* ====== iPhone / 微信订阅号助手风格移动端写作适配 ====== */
 @media (max-width: 768px) {
   .studio-topbar {
-    min-height: 48px;
-    padding: var(--safe-top) 10px 0;
+    min-height: calc(48px + var(--safe-top) + 12px);
+    padding: calc(var(--safe-top) + 12px) 10px 8px;
     gap: 6px;
+    background: var(--bg-surface);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .topbar-left,
   .topbar-right {
     gap: 4px;
+    flex-shrink: 0;
   }
   .topbar-center {
-    gap: 2px;
+    display: none !important;
   }
   #toggleSidebarLabel,
+  .studio-brand-text,
+  .refresh-sync-btn .refresh-label,
+  .quick-note-label,
   .desktop-preview-btn,
+  .desktop-archive-btn,
   .desktop-more-label,
   .save-status {
     display: none !important;
+  }
+  .sidebar-draft-badge {
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    font-size: 10.5px;
+  }
+  .sidebar-draft-badge .badge-full {
+    display: none;
+  }
+  .sidebar-draft-badge .badge-compact {
+    display: inline;
+  }
+  .studio-brand-link,
+  #studioRefreshBtn,
+  #quickNoteToggleBtn {
+    padding: 0 7px !important;
+    min-width: 30px;
+  }
+  #toggleSidebarBtn {
+    padding: 0 6px !important;
+    gap: 4px;
   }
   .mobile-more-label {
     display: inline;
@@ -1572,9 +1628,17 @@ body.studio-body {
     letter-spacing: 1px;
   }
   .studio-topbar .btn-sm {
-    height: 31px;
-    padding: 0 9px;
-    font-size: 13px;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+  body.studio-body .page-zoom-widget {
+    left: auto;
+    right: 10px;
+    bottom: calc(58px + var(--safe-bottom));
+  }
+  .publish-settings-card {
+    padding-bottom: 64px !important;
   }
 
   /* 微信公众号手机版核心布局：写作画布居中，排版工具栏贴底单行横向滑动！ */
